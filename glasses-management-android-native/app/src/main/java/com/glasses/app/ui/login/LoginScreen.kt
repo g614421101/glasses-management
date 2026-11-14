@@ -39,6 +39,12 @@ import com.glasses.app.ui.splash.GradientBackground
 fun LoginScreen(
     isLoading: Boolean,
     error: String?,
+    systemInitialized: Boolean? = null,
+    setupSuccess: Boolean = false,
+    setupAdminUsername: String = "",
+    onCheckSetupStatus: () -> Unit = {},
+    onSetupSystem: (inviteCode: String, username: String, password: String, confirmPassword: String) -> Unit =
+        { _, _, _, _ -> },
     onLogin: (String, String) -> Unit,
     onNavigateToRegister: () -> Unit,
     onClearError: () -> Unit,
@@ -47,7 +53,19 @@ fun LoginScreen(
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
+    var showSetupDialog by remember { mutableStateOf(false) }
     val scrollState = rememberScrollState()
+
+    LaunchedEffect(Unit) { onCheckSetupStatus() }
+
+    // 初始化成功后自动回填管理员账号，用户只需输入密码
+    LaunchedEffect(setupSuccess, setupAdminUsername) {
+        if (setupSuccess && setupAdminUsername.isNotBlank()) {
+            username = setupAdminUsername
+            password = ""
+            showSetupDialog = false
+        }
+    }
 
     GradientBackground {
         Column(
@@ -151,6 +169,70 @@ fun LoginScreen(
                     ErrorAlert(message = error)
                 }
 
+                if (systemInitialized == false) {
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xFFFFF7ED),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.4f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Text(
+                                "系统尚未初始化",
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFB45309),
+                                fontSize = 14.sp
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                "后端还没有管理员账号，可以在本机直接初始化，也可以到电脑端登录页完成。",
+                                color = Color(0xFF92400E),
+                                fontSize = 12.sp
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            val setupInteractionSource = remember { MutableInteractionSource() }
+                            OutlinedButton(
+                                onClick = { onClearError(); showSetupDialog = true },
+                                shape = RoundedCornerShape(10.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFF59E0B)),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFB45309)),
+                                interactionSource = setupInteractionSource,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .bounceClick(setupInteractionSource)
+                            ) {
+                                Text("立即初始化管理员", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+
+                if (setupSuccess) {
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xFFECFDF5),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.4f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Text(
+                                "初始化成功",
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF047857),
+                                fontSize = 14.sp
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                "管理员账号「$setupAdminUsername」已创建，请使用初始密码登录；登录后可在「个人资料」中随时修改密码。",
+                                color = Color(0xFF065F46),
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(28.dp))
 
                 // Login Button
@@ -228,4 +310,159 @@ fun LoginScreen(
             Spacer(modifier = Modifier.height(40.dp))
         }
     }
+
+    if (showSetupDialog) {
+        SystemSetupDialog(
+            isLoading = isLoading,
+            error = error,
+            onDismiss = { showSetupDialog = false },
+            onConfirm = { invite, user, pwd, confirm ->
+                onSetupSystem(invite, user, pwd, confirm)
+            }
+        )
+    }
+}
+
+/**
+ * 系统首次初始化（创建管理员）表单。邀请码由后端 `app.invite-code` 配置。
+ */
+@Composable
+private fun SystemSetupDialog(
+    isLoading: Boolean,
+    error: String?,
+    onDismiss: () -> Unit,
+    onConfirm: (inviteCode: String, username: String, password: String, confirmPassword: String) -> Unit
+) {
+    var inviteCode by remember { mutableStateOf("") }
+    var username by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
+
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedTextColor = TextPrimary,
+        unfocusedTextColor = TextPrimary,
+        focusedBorderColor = Primary,
+        unfocusedBorderColor = BorderColor,
+        focusedLabelColor = Primary,
+        unfocusedLabelColor = TextSecondary,
+        cursorColor = Primary
+    )
+
+    val valid = inviteCode.isNotBlank() &&
+        username.trim().length in 3..30 &&
+        password.length >= 6 &&
+        password == confirmPassword
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color.White,
+        shape = RoundedCornerShape(24.dp),
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Person, null, tint = Primary, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("系统初始化", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+            }
+        },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    "首次使用需要创建管理员账号，邀请码见后端 application-local.yml 的 app.invite-code 配置。",
+                    color = TextSecondary,
+                    fontSize = 12.sp
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = inviteCode,
+                    onValueChange = { inviteCode = it },
+                    label = { Text("邀请码") },
+                    singleLine = true,
+                    colors = fieldColors,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = username,
+                    onValueChange = { username = it },
+                    label = { Text("管理员账号（3-30 位）") },
+                    singleLine = true,
+                    colors = fieldColors,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text("初始密码（至少 6 位）") },
+                    singleLine = true,
+                    visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    trailingIcon = {
+                        IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                            Icon(
+                                imageVector = if (passwordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                                contentDescription = null,
+                                tint = TextSecondary
+                            )
+                        }
+                    },
+                    colors = fieldColors,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = confirmPassword,
+                    onValueChange = { confirmPassword = it },
+                    label = { Text("确认密码") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    colors = fieldColors,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (password.isNotEmpty() && confirmPassword.isNotEmpty() && password != confirmPassword) {
+                    Spacer(Modifier.height(6.dp))
+                    Text("两次输入的密码不一致", color = Error, fontSize = 12.sp)
+                }
+                if (!error.isNullOrBlank()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(error, color = Error, fontSize = 12.sp)
+                }
+            }
+        },
+        confirmButton = {
+            val confirmInteractionSource = remember { MutableInteractionSource() }
+            Button(
+                onClick = { onConfirm(inviteCode.trim(), username.trim(), password, confirmPassword) },
+                enabled = valid && !isLoading,
+                interactionSource = confirmInteractionSource,
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Primary),
+                modifier = if (valid && !isLoading) Modifier.bounceClick(confirmInteractionSource) else Modifier
+            ) {
+                if (isLoading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = Color.White
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text("创建管理员", color = Color.White, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            val cancelInteractionSource = remember { MutableInteractionSource() }
+            TextButton(
+                onClick = onDismiss,
+                interactionSource = cancelInteractionSource,
+                modifier = Modifier.bounceClick(cancelInteractionSource)
+            ) { Text("取消", color = TextSecondary, fontWeight = FontWeight.SemiBold) }
+        }
+    )
 }

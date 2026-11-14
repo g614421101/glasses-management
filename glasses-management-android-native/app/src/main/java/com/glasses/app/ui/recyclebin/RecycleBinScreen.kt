@@ -70,6 +70,14 @@ fun RecycleBinScreen(
                     ) {
                         Icon(Icons.Default.Refresh, "刷新")
                     }
+                    val purgeExpiredInteractionSource = remember { MutableInteractionSource() }
+                    IconButton(
+                        onClick = { viewModel.showPurgeExpiredConfirm() },
+                        interactionSource = purgeExpiredInteractionSource,
+                        modifier = Modifier.bounceClick(purgeExpiredInteractionSource)
+                    ) {
+                        Icon(Icons.Default.AutoDelete, "清理过期数据", tint = TextSecondary)
+                    }
                     val emptySweepInteractionSource = remember { MutableInteractionSource() }
                     IconButton(
                         onClick = { viewModel.showEmptyConfirm() },
@@ -220,6 +228,77 @@ fun RecycleBinScreen(
                 }
             }
         )
+    }
+
+    if (state.showPurgeExpiredConfirm) {
+        AlertDialog(
+            onDismissRequest = { viewModel.hidePurgeExpiredConfirm() },
+            containerColor = Color.White,
+            shape = RoundedCornerShape(24.dp),
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Warning, null, tint = Error, modifier = Modifier.size(24.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("清理过期数据", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                }
+            },
+            text = {
+                Text(
+                    "将彻底清理删除超过 30 天的顾客、验光与配镜记录，此操作不可恢复，确认继续吗？",
+                    color = TextSecondary
+                )
+            },
+            confirmButton = {
+                val confirmInteractionSource = remember { MutableInteractionSource() }
+                Button(
+                    onClick = { viewModel.purgeExpired() },
+                    interactionSource = confirmInteractionSource,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Error),
+                    modifier = Modifier.bounceClick(confirmInteractionSource)
+                ) { Text("开始清理", color = Color.White, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                val cancelInteractionSource = remember { MutableInteractionSource() }
+                TextButton(
+                    onClick = { viewModel.hidePurgeExpiredConfirm() },
+                    interactionSource = cancelInteractionSource,
+                    modifier = Modifier.bounceClick(cancelInteractionSource)
+                ) { Text("取消", color = TextSecondary, fontWeight = FontWeight.SemiBold) }
+            }
+        )
+    }
+
+    if (state.message != null) {
+        Snackbar(
+            modifier = Modifier.padding(16.dp),
+            action = {
+                val closeInteractionSource = remember { MutableInteractionSource() }
+                TextButton(
+                    onClick = { viewModel.clearMessage() },
+                    interactionSource = closeInteractionSource,
+                    modifier = Modifier.bounceClick(closeInteractionSource)
+                ) { Text("关闭", color = Primary) }
+            },
+            containerColor = Color.White,
+            contentColor = TextPrimary
+        ) { Text(state.message!!) }
+    }
+
+    if (state.error != null) {
+        Snackbar(
+            modifier = Modifier.padding(16.dp),
+            action = {
+                val closeInteractionSource = remember { MutableInteractionSource() }
+                TextButton(
+                    onClick = { viewModel.clearError() },
+                    interactionSource = closeInteractionSource,
+                    modifier = Modifier.bounceClick(closeInteractionSource)
+                ) { Text("关闭", color = Primary) }
+            },
+            containerColor = Color.White,
+            contentColor = Error
+        ) { Text(state.error!!) }
     }
 
     if (state.showEmptyConfirm) {

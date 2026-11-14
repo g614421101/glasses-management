@@ -7,6 +7,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -23,22 +24,28 @@ data class MoreMenuItem(
     val label: String,
     val description: String,
     val icon: ImageVector,
-    val route: String?
+    val route: String?,
+    /** 仅 admin 可见（对应后端 @SaCheckRole(ADMIN) 的接口） */
+    val adminOnly: Boolean = false
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MoreSheet(
+    isAdmin: Boolean,
     onDismiss: () -> Unit,
     onNavigate: (String) -> Unit,
     onLogout: () -> Unit
 ) {
-    val items = listOf(
-        MoreMenuItem("回收站", "查看和恢复已删除的数据", Icons.Default.Delete, "recycle-bin"),
-        MoreMenuItem("用户管理", "管理账号权限与状态", Icons.Default.AdminPanelSettings, "sys-user"),
-        MoreMenuItem("数据管理", "导入导出与数据重置", Icons.Default.Storage, "data-manage"),
-        MoreMenuItem("个人资料", "修改个人信息与密码", Icons.Default.Person, "profile")
-    )
+    val items = remember(isAdmin) {
+        listOf(
+            MoreMenuItem("回收站", "查看和恢复已删除的数据", Icons.Default.Delete, "recycle-bin", adminOnly = true),
+            MoreMenuItem("操作日志", "查询系统的增删改操作记录", Icons.Default.History, "operation-log"),
+            MoreMenuItem("用户管理", "管理账号权限与状态", Icons.Default.AdminPanelSettings, "sys-user", adminOnly = true),
+            MoreMenuItem("数据管理", "导入导出与数据重置", Icons.Default.Storage, "data-manage", adminOnly = true),
+            MoreMenuItem("个人资料", "修改个人信息与密码", Icons.Default.Person, "profile")
+        ).filter { isAdmin || !it.adminOnly }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,

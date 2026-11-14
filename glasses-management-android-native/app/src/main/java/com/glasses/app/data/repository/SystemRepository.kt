@@ -1,14 +1,12 @@
 package com.glasses.app.data.repository
 
 import com.glasses.app.data.api.ApiService
+import com.glasses.app.data.model.OperationLogPage
 import com.glasses.app.data.model.RecycleBinData
 import com.glasses.app.data.model.SysUser
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
-import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
-import okhttp3.ResponseBody
-import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -110,19 +108,67 @@ class SystemRepository @Inject constructor(
         } catch (e: Exception) { Result.failure(e) }
     }
 
-    // Data management
-    suspend fun exportData(): Result<ResponseBody> {
-        return try { Result.success(apiService.exportAllData()) }
-        catch (e: Exception) { Result.failure(e) }
+    /** 清理回收站中已超过保留期的数据（后端默认 30 天）。 */
+    suspend fun purgeExpired(): Result<Map<String, Int>> {
+        return try {
+            val response = apiService.purgeExpiredRecycleBin()
+            if (response.isSuccessful && response.body()?.code == 200) {
+                Result.success(response.body()?.data ?: emptyMap())
+            } else Result.failure(Exception(response.body()?.msg ?: "清理过期数据失败"))
+        } catch (e: Exception) { Result.failure(e) }
     }
 
-    suspend fun importData(file: File, mode: String): Result<Map<String, Any>> {
+    // Operation logs
+    suspend fun getOperationLogs(
+        operatorName: String? = null,
+        action: String? = null,
+        startTime: String? = null,
+        endTime: String? = null,
+        page: Int = 1,
+        size: Int = 10
+    ): Result<OperationLogPage> {
         return try {
-            val filePart = MultipartBody.Part.createFormData("file", file.name, file.asRequestBody("application/json".toMediaTypeOrNull()))
+            val response = apiService.getOperationLogPage(operatorName, action, startTime, endTime, page, size)
+            if (response.isSuccessful && response.body()?.code == 200) {
+                Result.success(response.body()?.data ?: OperationLogPage())
+            } else Result.failure(Exception(response.body()?.msg ?: "获取操作日志失败"))
+        } catch (e: Exception) { Result.failure(e) }
+    }
+
+    /** 手动清理近期操作日志（仅 admin），返回清理条数与保留天数。 */
+    suspend fun cleanupOperationLogs(): Result<Map<String, Any>> {
+        return try {
+            val response = apiService.cleanupOperationLogs()
+            if (response.isSuccessful && response.body()?.code == 200) {
+                Result.success(response.body()?.data ?: emptyMap())
+            } else Result.failure(Exception(response.body()?.msg ?: "清理操作日志失败"))
+        } catch (e: Exception) { Result.failure(e) }
+    }
+
+    // Data management
+    /** 导出全部数据 JSON，返回文件名 + 字节内容，由界面层交给系统文件保存器。 */
+    suspend fun exportAllData(): Result<DownloadPayload> {
+        return try {
+            val stamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date())
+            Result.success(
+                apiService.exportAllData()
+                    .toDownloadPayload("视光数据_$stamp.json", "application/json")
+            )
+        } catch (e: Exception) { Result.failure(e) }
+    }
+
+    /** 用系统文件选择器读取到的字节内容导入数据。 */
+    suspend fun importData(bytes: ByteArray, fileName: String, mode: String): Result<Map<String, Any>> {
+        return try {
+            val filePart = MultipartBody.Part.createFormData(
+                "file",
+                fileName,
+                bytes.toRequestBody("application/json".toMediaTypeOrNull())
+            )
             val modePart = mode.toRequestBody("text/plain".toMediaTypeOrNull())
             val response = apiService.importData(filePart, modePart)
             if (response.isSuccessful && response.body()?.code == 200) {
-                Result.success(response.body()!!.data ?: emptyMap())
+                Result.success(response.body()?.data ?: emptyMap())
             } else Result.failure(Exception(response.body()?.msg ?: "导入失败"))
         } catch (e: Exception) { Result.failure(e) }
     }

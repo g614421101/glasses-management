@@ -15,6 +15,7 @@ import com.glasses.app.ui.customer.CustomerScreen
 import com.glasses.app.ui.datamanage.DataManageScreen
 import com.glasses.app.ui.home.HomeScreen
 import com.glasses.app.ui.login.LoginScreen
+import com.glasses.app.ui.operationlog.OperationLogScreen
 import com.glasses.app.ui.profile.ProfileScreen
 import com.glasses.app.ui.recyclebin.RecycleBinScreen
 import com.glasses.app.ui.register.RegisterScreen
@@ -34,6 +35,7 @@ object Routes {
     const val SYS_USER = "sys-user"
     const val RECYCLE_BIN = "recycle-bin"
     const val DATA_MANAGE = "data-manage"
+    const val OPERATION_LOG = "operation-log"
     const val PROFILE = "profile"
 }
 
@@ -42,7 +44,8 @@ fun AppNavGraph(
     navController: NavHostController,
     authViewModel: AuthViewModel,
     connectionViewModel: ConnectionViewModel,
-    isAuthenticated: Boolean
+    isAuthenticated: Boolean,
+    isAdmin: Boolean
 ) {
     val startRoute = if (isAuthenticated) Routes.HOME else Routes.LOGIN
 
@@ -59,6 +62,13 @@ fun AppNavGraph(
             LoginScreen(
                 isLoading = authState.isLoading,
                 error = authState.error,
+                systemInitialized = authState.systemInitialized,
+                setupSuccess = authState.setupSuccess,
+                setupAdminUsername = authState.setupAdminUsername,
+                onCheckSetupStatus = { authViewModel.checkSetupStatus() },
+                onSetupSystem = { invite, u, p, cp ->
+                    authViewModel.setupSystem(invite, u, p, cp) { }
+                },
                 onLogin = { u, p -> authViewModel.login(u, p) },
                 onNavigateToRegister = { navController.navigate(Routes.REGISTER) },
                 onClearError = { authViewModel.clearError() }
@@ -119,6 +129,12 @@ fun AppNavGraph(
         }
         composable(Routes.DATA_MANAGE) {
             DataManageScreen(onBack = { navController.popBackStack() })
+        }
+        composable(Routes.OPERATION_LOG) {
+            OperationLogScreen(
+                onBack = { navController.popBackStack() },
+                isAdmin = isAdmin
+            )
         }
         composable(Routes.PROFILE) {
             ProfileScreen(onBack = { navController.popBackStack() })

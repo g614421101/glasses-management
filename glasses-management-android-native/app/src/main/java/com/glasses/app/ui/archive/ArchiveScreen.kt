@@ -30,6 +30,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.glasses.app.theme.*
 import com.glasses.app.ui.common.bounceClick
 import com.glasses.app.ui.common.staggeredEntrance
+import com.glasses.app.util.rememberDownloadSaver
 import com.glasses.app.viewmodel.ArchiveViewModel
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -47,6 +48,14 @@ fun ArchiveScreen(
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsState()
+
+    // 打印/导出：拿到后端生成的文件后交给系统文件保存器（保存后可打开）
+    val downloadSaver = rememberDownloadSaver(onMessage = viewModel::showMessage)
+    LaunchedEffect(state.downloadPayload) {
+        val payload = state.downloadPayload ?: return@LaunchedEffect
+        downloadSaver.launch(payload, payload.mimeType == "application/pdf")
+        viewModel.clearDownloadPayload()
+    }
 
     LaunchedEffect(customerId) {
         viewModel.loadArchive(customerId)
@@ -74,6 +83,21 @@ fun ArchiveScreen(
                     }
                 },
                 actions = {
+                    if (state.exporting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(22.dp).padding(end = 4.dp),
+                            color = Primary,
+                            strokeWidth = 2.dp
+                        )
+                    }
+                    val exportInteractionSource = remember { MutableInteractionSource() }
+                    IconButton(
+                        onClick = { viewModel.exportCustomerExcel() },
+                        interactionSource = exportInteractionSource,
+                        modifier = Modifier.bounceClick(exportInteractionSource)
+                    ) {
+                        Icon(Icons.Default.FileDownload, contentDescription = "导出配镜记录 Excel")
+                    }
                     val refreshInteractionSource = remember { MutableInteractionSource() }
                     IconButton(
                         onClick = { viewModel.refresh() },
@@ -230,6 +254,9 @@ fun ArchiveScreen(
                             },
                             onDelete = { type, id ->
                                 viewModel.showDeleteConfirm(type, id)
+                            },
+                            onExportPrescription = { recordId ->
+                                viewModel.exportPrescription(recordId)
                             }
                         )
                     }
@@ -255,6 +282,27 @@ fun ArchiveScreen(
                 contentColor = TextPrimary
             ) {
                 Text(state.error!!)
+            }
+        }
+
+        // 导出/打印结果提示
+        if (state.message != null) {
+            Snackbar(
+                modifier = Modifier.padding(16.dp),
+                action = {
+                    val msgInteractionSource = remember { MutableInteractionSource() }
+                    TextButton(
+                        onClick = { viewModel.clearMessage() },
+                        interactionSource = msgInteractionSource,
+                        modifier = Modifier.bounceClick(msgInteractionSource)
+                    ) {
+                        Text("关闭", color = Primary)
+                    }
+                },
+                containerColor = Color.White,
+                contentColor = TextPrimary
+            ) {
+                Text(state.message!!)
             }
         }
     }
@@ -345,7 +393,8 @@ private fun TimelineCard(
     index: Int,
     onEditOptometry: (OptometryRecord) -> Unit,
     onEditSales: (SalesRecord) -> Unit,
-    onDelete: (String, Long) -> Unit
+    onDelete: (String, Long) -> Unit,
+    onExportPrescription: (Long) -> Unit
 ) {
     val isOptometry = item.type == "OPTOMETRY"
     var showDetail by remember { mutableStateOf(false) }
@@ -696,6 +745,28 @@ private fun TimelineCard(
                             Text("删除", color = Error, fontWeight = FontWeight.SemiBold)
                         }
                     }
+
+                    // 配镜单可打印处方单 PDF（后端 /api/print/prescription/{recordId}）
+                    if (!isOptometry) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        val printInteractionSource = remember { MutableInteractionSource() }
+                        Button(
+                            onClick = {
+                                showDetail = false
+                                onExportPrescription(recordId)
+                            },
+                            interactionSource = printInteractionSource,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Primary),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .bounceClick(printInteractionSource)
+                        ) {
+                            Icon(Icons.Default.Print, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("生成/打印处方单", color = Color.White, fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
             }
         }
@@ -786,8 +857,7 @@ private fun parseOptometry(map: Map<*, *>): OptometryRecord {
         odPd = (map["odPd"] as? Number)?.let { BigDecimal.valueOf(it.toDouble()) },
         osPd = (map["osPd"] as? Number)?.let { BigDecimal.valueOf(it.toDouble()) },
         odPh = (map["odPh"] as? Number)?.let { BigDecimal.valueOf(it.toDouble()) },
-        osPh = (map["osPh"] as? Number)?.let { BigDecimal.valueOf(it.toDouble()) },
-        pdFar = (map["pdFar"] as? Number)?.let { BigDecimal.valueOf(it.toDouble()) },
+        osPh = (map["osPh"] as? Number)?.let { BigDecimal.valueOf(it.toDouble()) },        pdFar = (map["pdFar"] as? Number)?.let { BigDecimal.valueOf(it.toDouble()) },
         pdNear = (map["pdNear"] as? Number)?.let { BigDecimal.valueOf(it.toDouble()) },
         addPower = (map["addPower"] as? Number)?.let { BigDecimal.valueOf(it.toDouble()) },
         optometristName = map["optometristName"] as? String,
@@ -837,6 +907,8 @@ private fun OptometryDialog(
     var osVa by remember { mutableStateOf(record?.osVa ?: "") }
     var odPd by remember { mutableStateOf(record?.odPd?.toString() ?: "") }
     var osPd by remember { mutableStateOf(record?.osPd?.toString() ?: "") }
+    var odPh by remember { mutableStateOf(record?.odPh?.toString() ?: "") }
+    var osPh by remember { mutableStateOf(record?.osPh?.toString() ?: "") }
     var pdFar by remember { mutableStateOf(record?.pdFar?.toString() ?: "") }
     var pdNear by remember { mutableStateOf(record?.pdNear?.toString() ?: "") }
     var addPower by remember { mutableStateOf(record?.addPower?.toString() ?: "") }

@@ -102,21 +102,31 @@ class ArchiveRepository @Inject constructor(
         }
     }
 
-    suspend fun getPdf(recordId: Long): Result<okhttp3.ResponseBody> {
+    /** 生成配镜处方单 PDF（后端返回 inline 二进制）。 */
+    suspend fun getPrescriptionPdf(recordId: Long): Result<DownloadPayload> {
         return try {
-            val response = apiService.getPrescriptionPdf(recordId)
-            Result.success(response)
+            Result.success(
+                apiService.getPrescriptionPdf(recordId)
+                    .toDownloadPayload("prescription_$recordId.pdf", "application/pdf")
+            )
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
 
-    suspend fun exportExcel(customerId: Long): Result<okhttp3.ResponseBody> {
+    /** 导出某顾客全部配镜记录为 Excel。 */
+    suspend fun exportCustomerExcel(customerId: Long): Result<DownloadPayload> {
         return try {
-            val response = apiService.exportCustomerExcel(customerId)
-            Result.success(response)
+            Result.success(
+                apiService.exportCustomerExcel(customerId)
+                    .toDownloadPayload("配镜记录_$customerId.xlsx", EXCEL_MIME)
+            )
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    companion object {
+        const val EXCEL_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     }
 }

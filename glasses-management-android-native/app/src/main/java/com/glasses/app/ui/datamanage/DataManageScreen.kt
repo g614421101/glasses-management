@@ -3,7 +3,9 @@ package com.glasses.app.ui.datamanage
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -17,9 +19,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
 import com.glasses.app.theme.*
 import com.glasses.app.ui.common.bounceClick
+import com.glasses.app.util.queryDisplayName
+import com.glasses.app.util.readBytes
+import com.glasses.app.util.rememberDownloadSaver
 import com.glasses.app.viewmodel.DataManageViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -30,6 +42,29 @@ fun DataManageScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     val btnEnabled = !state.isLoading
+
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    // 导出：后端返回字节内容后交给系统文件保存器
+    val downloadSaver = rememberDownloadSaver(onMessage = viewModel::showMessage)
+    LaunchedEffect(state.downloadPayload) {
+        val payload = state.downloadPayload ?: return@LaunchedEffect
+        downloadSaver.launch(payload, false)
+        viewModel.clearDownloadPayload()
+    }
+
+    // 导入：系统文件选择器（SAF），无需存储权限
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val fileName = context.contentResolver.queryDisplayName(uri, "backup.json")
+            val bytes = withContext(Dispatchers.IO) { context.contentResolver.readBytes(uri) }
+            viewModel.importData(bytes, fileName)
+        }
+    }
 
     val chipColors = FilterChipDefaults.filterChipColors(
         selectedContainerColor = PrimaryLight,
@@ -66,7 +101,8 @@ fun DataManageScreen(
             modifier = modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(16.dp),
+                .padding(16.dp)
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Export Card
@@ -145,7 +181,7 @@ fun DataManageScreen(
                     Spacer(Modifier.height(14.dp))
                     val importInteractionSource = remember { MutableInteractionSource() }
                     OutlinedButton(
-                        onClick = { viewModel.importData(null) },
+                        onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
                         enabled = btnEnabled,
                         interactionSource = importInteractionSource,
                         shape = RoundedCornerShape(10.dp),
@@ -210,6 +246,22 @@ fun DataManageScreen(
                     containerColor = Color.White,
                     contentColor = TextPrimary
                 ) { Text(state.message!!) }
+            }
+
+            if (state.error != null) {
+                Snackbar(
+                    modifier = Modifier.fillMaxWidth(),
+                    action = {
+                        val errorInteractionSource = remember { MutableInteractionSource() }
+                        TextButton(
+                            onClick = { viewModel.clearMessage() },
+                            interactionSource = errorInteractionSource,
+                            modifier = Modifier.bounceClick(errorInteractionSource)
+                        ) { Text("关闭", color = Primary) }
+                    },
+                    containerColor = Color.White,
+                    contentColor = Error
+                ) { Text(state.error!!) }
             }
         }
     }

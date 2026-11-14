@@ -24,6 +24,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.glasses.app.data.model.Customer
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.glasses.app.theme.*
+import com.glasses.app.ui.common.AppDatePickerField
 import com.glasses.app.ui.common.bounceClick
 import com.glasses.app.ui.common.staggeredEntrance
 import com.glasses.app.viewmodel.CustomerViewModel
@@ -43,20 +44,61 @@ fun CustomerScreen(
             .background(Background)
     ) {
         TopAppBar(
-            title = { Text("顾客管理", fontWeight = FontWeight.Bold, color = TextPrimary) },
+            title = {
+                Text(
+                    if (state.selectionMode) "已选 ${state.selectedIds.size} 位顾客" else "顾客管理",
+                    fontWeight = FontWeight.Bold,
+                    color = TextPrimary
+                )
+            },
             colors = TopAppBarDefaults.topAppBarColors(
                 containerColor = Color.White,
                 titleContentColor = TextPrimary,
                 actionIconContentColor = TextSecondary
             ),
             actions = {
-                val refreshInteractionSource = remember { MutableInteractionSource() }
-                IconButton(
-                    onClick = { viewModel.refresh() },
-                    interactionSource = refreshInteractionSource,
-                    modifier = Modifier.bounceClick(refreshInteractionSource)
-                ) {
-                    Icon(Icons.Default.Refresh, contentDescription = "刷新")
+                if (state.selectionMode) {
+                    val selectAllInteractionSource = remember { MutableInteractionSource() }
+                    IconButton(
+                        onClick = { viewModel.toggleSelectAll() },
+                        interactionSource = selectAllInteractionSource,
+                        modifier = Modifier.bounceClick(selectAllInteractionSource)
+                    ) {
+                        Icon(Icons.Default.Checklist, contentDescription = "全选/取消全选")
+                    }
+                    val batchDeleteInteractionSource = remember { MutableInteractionSource() }
+                    IconButton(
+                        onClick = { viewModel.showBatchDeleteConfirm() },
+                        interactionSource = batchDeleteInteractionSource,
+                        modifier = Modifier.bounceClick(batchDeleteInteractionSource)
+                    ) {
+                        Icon(Icons.Default.DeleteSweep, contentDescription = "删除选中", tint = Error)
+                    }
+                    val cancelInteractionSource = remember { MutableInteractionSource() }
+                    TextButton(
+                        onClick = { viewModel.exitSelectionMode() },
+                        interactionSource = cancelInteractionSource,
+                        modifier = Modifier.bounceClick(cancelInteractionSource)
+                    ) {
+                        Text("取消", color = TextSecondary, fontWeight = FontWeight.SemiBold)
+                    }
+                } else {
+                    val selectModeInteractionSource = remember { MutableInteractionSource() }
+                    IconButton(
+                        onClick = { viewModel.enterSelectionMode() },
+                        interactionSource = selectModeInteractionSource,
+                        modifier = Modifier.bounceClick(selectModeInteractionSource)
+                    ) {
+                        Icon(Icons.Default.Checklist, contentDescription = "批量选择")
+                    }
+                    val refreshInteractionSource = remember { MutableInteractionSource() }
+                    IconButton(
+                        onClick = { viewModel.refresh() },
+                        interactionSource = refreshInteractionSource,
+                        modifier = Modifier.bounceClick(refreshInteractionSource)
+                    ) {
+                        Icon(Icons.Default.Refresh, contentDescription = "刷新")
+                    }
                 }
             },
             modifier = Modifier.shadow(4.dp, spotColor = CardShadow)
@@ -153,7 +195,16 @@ fun CustomerScreen(
                         CustomerCard(
                             customer = customer,
                             index = index,
-                            onClick = { onNavigateToArchive(customer.id!!) },
+                            selectionMode = state.selectionMode,
+                            selected = customer.id != null && state.selectedIds.contains(customer.id),
+                            onClick = {
+                                if (state.selectionMode) {
+                                    customer.id?.let { viewModel.toggleSelected(it) }
+                                } else {
+                                    onNavigateToArchive(customer.id!!)
+                                }
+                            },
+                            onToggleSelect = { customer.id?.let { viewModel.toggleSelected(it) } },
                             onEdit = { viewModel.showEditDialog(customer) },
                             onDelete = { viewModel.showDeleteConfirm(customer) }
                         )
@@ -275,13 +326,84 @@ fun CustomerScreen(
             }
         )
     }
+
+    if (state.showBatchDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { viewModel.hideBatchDeleteConfirm() },
+            containerColor = Color.White,
+            shape = RoundedCornerShape(24.dp),
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.Warning,
+                        contentDescription = null,
+                        tint = Error,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("批量删除顾客", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                }
+            },
+            text = {
+                Text(
+                    "确定要删除选中的 ${state.selectedIds.size} 位顾客吗？\n其验光与配镜记录将一并进入回收站。",
+                    color = TextSecondary
+                )
+            },
+            confirmButton = {
+                val confirmInteractionSource = remember { MutableInteractionSource() }
+                Button(
+                    onClick = { viewModel.batchDeleteCustomers() },
+                    interactionSource = confirmInteractionSource,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Error),
+                    modifier = Modifier.bounceClick(confirmInteractionSource)
+                ) {
+                    Text("删除", color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                val cancelInteractionSource = remember { MutableInteractionSource() }
+                TextButton(
+                    onClick = { viewModel.hideBatchDeleteConfirm() },
+                    interactionSource = cancelInteractionSource,
+                    modifier = Modifier.bounceClick(cancelInteractionSource)
+                ) {
+                    Text("取消", color = TextSecondary, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        )
+    }
+
+    if (state.message != null) {
+        Snackbar(
+            modifier = Modifier.padding(16.dp),
+            action = {
+                val closeInteractionSource = remember { MutableInteractionSource() }
+                TextButton(
+                    onClick = { viewModel.clearMessage() },
+                    interactionSource = closeInteractionSource,
+                    modifier = Modifier.bounceClick(closeInteractionSource)
+                ) {
+                    Text("关闭", color = Primary)
+                }
+            },
+            containerColor = Color.White,
+            contentColor = TextPrimary
+        ) {
+            Text(state.message!!)
+        }
+    }
 }
 
 @Composable
 private fun CustomerCard(
     customer: Customer,
     index: Int,
+    selectionMode: Boolean,
+    selected: Boolean,
     onClick: () -> Unit,
+    onToggleSelect: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -290,10 +412,16 @@ private fun CustomerCard(
             .fillMaxWidth()
             .staggeredEntrance(index = index)
             .bounceClick(onClick = onClick)
-            .shadow(6.dp, RoundedCornerShape(18.dp), spotColor = CardShadow),
+            .shadow(
+                6.dp,
+                RoundedCornerShape(18.dp),
+                spotColor = if (selected) Primary.copy(alpha = 0.35f) else CardShadow
+            ),
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        border = BorderStroke(1.dp, BorderColor)
+        colors = CardDefaults.cardColors(
+            containerColor = if (selected) PrimaryLight.copy(alpha = 0.45f) else Color.White
+        ),
+        border = BorderStroke(1.dp, if (selected) Primary else BorderColor)
     ) {
         Column(modifier = Modifier.padding(18.dp)) {
             Row(
@@ -318,61 +446,72 @@ private fun CustomerCard(
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    val genderText = when (customer.gender) {
-                        1 -> "男"
-                        2 -> "女"
-                        else -> ""
-                    }
+                    if (selectionMode) {
+                        Checkbox(
+                            checked = selected,
+                            onCheckedChange = { onToggleSelect() },
+                            colors = CheckboxDefaults.colors(
+                                checkedColor = Primary,
+                                uncheckedColor = TextTertiary
+                            )
+                        )
+                    } else {
+                        val genderText = when (customer.gender) {
+                            1 -> "男"
+                            2 -> "女"
+                            else -> ""
+                        }
 
-                    if (genderText.isNotEmpty()) {
-                        val chipBg = if (customer.gender == 1) MaleBadgeBg else FemaleBadgeBg
-                        val chipText = if (customer.gender == 1) MaleBadge else FemaleBadge
-                        Box(
+                        if (genderText.isNotEmpty()) {
+                            val chipBg = if (customer.gender == 1) MaleBadgeBg else FemaleBadgeBg
+                            val chipText = if (customer.gender == 1) MaleBadge else FemaleBadge
+                            Box(
+                                modifier = Modifier
+                                    .padding(end = 8.dp)
+                                    .background(chipBg, RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = genderText,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = chipText
+                                )
+                            }
+                        }
+                        val editInteractionSource = remember { MutableInteractionSource() }
+                        IconButton(
+                            onClick = onEdit,
+                            interactionSource = editInteractionSource,
                             modifier = Modifier
-                                .padding(end = 8.dp)
-                                .background(chipBg, RoundedCornerShape(8.dp))
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                .size(34.dp)
+                                .background(PrimaryLight, CircleShape)
+                                .bounceClick(editInteractionSource)
                         ) {
-                            Text(
-                                text = genderText,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = chipText
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = "编辑",
+                                modifier = Modifier.size(16.dp),
+                                tint = Primary
                             )
                         }
-                    }
-                    val editInteractionSource = remember { MutableInteractionSource() }
-                    IconButton(
-                        onClick = onEdit,
-                        interactionSource = editInteractionSource,
-                        modifier = Modifier
-                            .size(34.dp)
-                            .background(PrimaryLight, CircleShape)
-                            .bounceClick(editInteractionSource)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Edit,
-                            contentDescription = "编辑",
-                            modifier = Modifier.size(16.dp),
-                            tint = Primary
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    val deleteInteractionSource = remember { MutableInteractionSource() }
-                    IconButton(
-                        onClick = onDelete,
-                        interactionSource = deleteInteractionSource,
-                        modifier = Modifier
-                            .size(34.dp)
-                            .background(Color(0xFFFFF1F2), CircleShape)
-                            .bounceClick(deleteInteractionSource)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Delete,
-                            contentDescription = "删除",
-                            modifier = Modifier.size(16.dp),
-                            tint = Error
-                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        val deleteInteractionSource = remember { MutableInteractionSource() }
+                        IconButton(
+                            onClick = onDelete,
+                            interactionSource = deleteInteractionSource,
+                            modifier = Modifier
+                                .size(34.dp)
+                                .background(Color(0xFFFFF1F2), CircleShape)
+                                .bounceClick(deleteInteractionSource)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = "删除",
+                                modifier = Modifier.size(16.dp),
+                                tint = Error
+                            )
+                        }
                     }
                 }
             }
@@ -512,13 +651,12 @@ private fun CustomerDialog(
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
-                OutlinedTextField(
-                    value = birthday,
-                    onValueChange = { birthday = it },
-                    label = { Text("生日（yyyy-MM-dd）") },
-                    singleLine = true,
-                    colors = fieldColors,
-                    shape = RoundedCornerShape(14.dp),
+                AppDatePickerField(
+                    label = "生日",
+                    date = birthday.ifBlank { null },
+                    onDateSelected = { birthday = it },
+                    placeholder = "yyyy-MM-dd",
+                    onCleared = { birthday = "" },
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(modifier = Modifier.height(12.dp))

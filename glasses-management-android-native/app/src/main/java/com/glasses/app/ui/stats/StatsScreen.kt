@@ -27,6 +27,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.glasses.app.theme.*
 import com.glasses.app.ui.common.bounceClick
 import com.glasses.app.ui.common.staggeredEntrance
+import com.glasses.app.util.rememberDownloadSaver
 import com.glasses.app.viewmodel.StatsViewModel
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -43,6 +44,14 @@ fun StatsScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
 
+    var exportMessage by remember { mutableStateOf<String?>(null) }
+    val downloadSaver = rememberDownloadSaver(onMessage = { exportMessage = it })
+    LaunchedEffect(state.downloadPayload) {
+        val payload = state.downloadPayload ?: return@LaunchedEffect
+        downloadSaver.launch(payload, false)
+        viewModel.clearDownloadPayload()
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -56,6 +65,21 @@ fun StatsScreen(
                 actionIconContentColor = TextSecondary
             ),
             actions = {
+                if (state.exporting) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(22.dp).padding(end = 4.dp),
+                        color = Primary,
+                        strokeWidth = 2.dp
+                    )
+                }
+                val exportInteractionSource = remember { MutableInteractionSource() }
+                IconButton(
+                    onClick = { viewModel.exportRevenue() },
+                    interactionSource = exportInteractionSource,
+                    modifier = Modifier.bounceClick(exportInteractionSource)
+                ) {
+                    Icon(Icons.Default.FileDownload, contentDescription = "导出营业额流水")
+                }
                 val refreshInteractionSource = remember { MutableInteractionSource() }
                 IconButton(
                     onClick = { viewModel.refresh() },
@@ -306,6 +330,26 @@ fun StatsScreen(
                 contentColor = TextPrimary
             ) {
                 Text(state.error!!)
+            }
+        }
+
+        if (exportMessage != null) {
+            Snackbar(
+                modifier = Modifier.padding(16.dp),
+                action = {
+                    val msgCloseInteractionSource = remember { MutableInteractionSource() }
+                    TextButton(
+                        onClick = { exportMessage = null },
+                        interactionSource = msgCloseInteractionSource,
+                        modifier = Modifier.bounceClick(msgCloseInteractionSource)
+                    ) {
+                        Text("关闭", color = Primary)
+                    }
+                },
+                containerColor = Color.White,
+                contentColor = TextPrimary
+            ) {
+                Text(exportMessage!!)
             }
         }
     }

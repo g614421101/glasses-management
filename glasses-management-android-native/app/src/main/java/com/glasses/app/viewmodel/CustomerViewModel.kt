@@ -23,7 +23,12 @@ data class CustomerUiState(
     val showEditDialog: Boolean = false,
     val editingCustomer: Customer? = null,
     val showDeleteConfirm: Boolean = false,
-    val deletingCustomer: Customer? = null
+    val deletingCustomer: Customer? = null,
+    // 批量删除（对齐后端 /api/customer/batch-delete）
+    val selectionMode: Boolean = false,
+    val selectedIds: Set<Long> = emptySet(),
+    val showBatchDeleteConfirm: Boolean = false,
+    val message: String? = null
 )
 
 @HiltViewModel
@@ -174,7 +179,73 @@ class CustomerViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(error = null)
     }
 
+    fun clearMessage() {
+        _uiState.value = _uiState.value.copy(message = null)
+    }
+
     fun refresh() {
         loadCustomers(_uiState.value.currentPage)
+    }
+
+    // ── 批量删除 ──
+
+    fun enterSelectionMode() {
+        _uiState.value = _uiState.value.copy(selectionMode = true, selectedIds = emptySet())
+    }
+
+    fun exitSelectionMode() {
+        _uiState.value = _uiState.value.copy(selectionMode = false, selectedIds = emptySet())
+    }
+
+    fun toggleSelected(id: Long) {
+        val selected = _uiState.value.selectedIds
+        _uiState.value = _uiState.value.copy(
+            selectedIds = if (selected.contains(id)) selected - id else selected + id
+        )
+    }
+
+    fun toggleSelectAll() {
+        val allIds = _uiState.value.customers.mapNotNull { it.id }.toSet()
+        val selected = _uiState.value.selectedIds
+        _uiState.value = _uiState.value.copy(
+            selectedIds = if (selected.containsAll(allIds) && allIds.isNotEmpty()) emptySet() else allIds
+        )
+    }
+
+    fun showBatchDeleteConfirm() {
+        if (_uiState.value.selectedIds.isEmpty()) {
+            _uiState.value = _uiState.value.copy(message = "请先选择要删除的顾客")
+            return
+        }
+        _uiState.value = _uiState.value.copy(showBatchDeleteConfirm = true)
+    }
+
+    fun hideBatchDeleteConfirm() {
+        _uiState.value = _uiState.value.copy(showBatchDeleteConfirm = false)
+    }
+
+    fun batchDeleteCustomers() {
+        val ids = _uiState.value.selectedIds.toList()
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true, showBatchDeleteConfirm = false)
+            customerRepository.batchDeleteCustomers(ids).fold(
+                onSuccess = { count ->
+                    val remainingPage = if (_uiState.value.customers.size <= ids.size &&
+                        _uiState.value.currentPage > 1
+                    ) _uiState.value.currentPage - 1 else _uiState.value.currentPage
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        selectionMode = false,
+                        selectedIds = emptySet(),
+                        message = "已删除 $count 位顾客，可在回收站恢复"
+                    )
+                    loadCustomers(remainingPage)
+                },
+                onFailure = { e ->
+                    _uiState.value = _uiState.value.copy(isLoading = false, error = e.message)
+                }
+            )
+        }
     }
 }

@@ -36,6 +36,15 @@ class MainActivity : ComponentActivity() {
             GlassesTheme {
                 val connectionState by connectionViewModel.state.collectAsState()
                 val authState by authViewModel.uiState.collectAsState()
+                val role by authViewModel.role.collectAsState()
+                val isAdmin = role == "admin"
+
+                // 连接成功后用本地 token 校验登录态，避免每次启动都要重新登录
+                LaunchedEffect(connectionState) {
+                    if (connectionState is ConnectionState.Connected) {
+                        authViewModel.restoreSession()
+                    }
+                }
 
                 when (connectionState) {
                     is ConnectionState.Connected -> {
@@ -69,13 +78,15 @@ class MainActivity : ComponentActivity() {
                                     navController = navController,
                                     authViewModel = authViewModel,
                                     connectionViewModel = connectionViewModel,
-                                    isAuthenticated = authState.isLoggedIn
+                                    isAuthenticated = authState.isLoggedIn,
+                                    isAdmin = isAdmin
                                 )
                             }
                         }
 
                         if (showMoreSheet) {
                             MoreSheet(
+                                isAdmin = isAdmin,
                                 onDismiss = { showMoreSheet = false },
                                 onNavigate = { route ->
                                     navController.navigate(route)

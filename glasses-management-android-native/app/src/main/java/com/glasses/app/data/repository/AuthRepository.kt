@@ -95,6 +95,46 @@ class AuthRepository @Inject constructor(
         }
     }
 
+    /** 后端是否已完成首次初始化（创建管理员）。登录页据此提示。 */
+    suspend fun isSystemInitialized(): Result<Boolean> {
+        return try {
+            val response = apiService.getSetupStatus()
+            if (response.isSuccessful && response.body()?.code == 200) {
+                val initialized = response.body()?.data?.get("initialized") as? Boolean ?: true
+                Result.success(initialized)
+            } else {
+                Result.failure(Exception(response.body()?.msg ?: "获取初始化状态失败"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /** 首次初始化管理员账号（免认证，需要邀请码）。 */
+    suspend fun setupSystem(
+        inviteCode: String,
+        username: String,
+        password: String,
+        confirmPassword: String
+    ): Result<String> {
+        return try {
+            val body = mapOf(
+                "inviteCode" to inviteCode,
+                "username" to username,
+                "password" to password,
+                "confirmPassword" to confirmPassword
+            )
+            val response = apiService.setupSystem(body)
+            if (response.isSuccessful && response.body()?.code == 200) {
+                Result.success(response.body()?.data ?: "初始化成功")
+            } else {
+                Result.failure(Exception(response.body()?.msg ?: "初始化失败"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     suspend fun logout() {
         AuthInterceptor.token = null
         context.dataStore.edit {

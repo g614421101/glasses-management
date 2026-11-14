@@ -2,7 +2,6 @@ package com.glasses.app.data.repository
 
 import com.glasses.app.data.api.ApiService
 import com.glasses.app.data.model.SalesStatsResponse
-import okhttp3.ResponseBody
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -29,14 +28,18 @@ class StatsRepository @Inject constructor(
         }
     }
 
+    /** 导出营业额流水 Excel（与统计页筛选条件保持一致）。 */
     suspend fun exportRevenue(
         startDate: String? = null,
         endDate: String? = null,
         showAll: Boolean = false
-    ): Result<ResponseBody> {
+    ): Result<DownloadPayload> {
         return try {
-            val response = apiService.exportRevenueExcel(startDate, endDate, showAll)
-            Result.success(response)
+            val suffix = if (showAll) "全部" else "${startDate}_至_${endDate}"
+            Result.success(
+                apiService.exportRevenueExcel(startDate, endDate, showAll)
+                    .toDownloadPayload("营业额流水_$suffix.xlsx", ArchiveRepository.EXCEL_MIME)
+            )
         } catch (e: Exception) {
             Result.failure(e)
         }

@@ -3,6 +3,7 @@ package com.glasses.app.data.api
 import com.glasses.app.data.model.Customer
 import com.glasses.app.data.model.CustomerPageResponse
 import com.glasses.app.data.model.LoginRequest
+import com.glasses.app.data.model.OperationLogPage
 import com.glasses.app.data.model.OptometryRecord
 import com.glasses.app.data.model.RegisterRequest
 import com.glasses.app.data.model.SalesRecord
@@ -11,6 +12,7 @@ import com.glasses.app.data.model.SalesStatsResponse
 import com.glasses.app.data.model.SysUser
 import com.glasses.app.data.model.TimelineItem
 import com.glasses.app.data.model.User
+import okhttp3.ResponseBody
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.DELETE
@@ -36,6 +38,14 @@ interface ApiService {
     @GET("/api/system/lan-info")
     suspend fun getLanInfo(): Response<ApiResult<Map<String, Any>>>
 
+    /** 首次初始化状态（免认证）：未初始化时登录页提示先创建管理员。 */
+    @GET("/api/system/setup-status")
+    suspend fun getSetupStatus(): Response<ApiResult<Map<String, Any>>>
+
+    /** 首次初始化：创建管理员（免认证，仅未初始化时可用，需要邀请码）。 */
+    @POST("/api/system/setup")
+    suspend fun setupSystem(@Body body: Map<String, String>): Response<ApiResult<String>>
+
     @GET("/api/customer/page")
     suspend fun getCustomerPage(
         @Query("keyword") keyword: String? = null,
@@ -54,6 +64,10 @@ interface ApiService {
 
     @GET("/api/customer/{id}")
     suspend fun getCustomer(@Path("id") id: Long): Response<ApiResult<Customer>>
+
+    /** 批量软删除顾客（级联删除其验光/配镜记录），返回实际删除条数。 */
+    @POST("/api/customer/batch-delete")
+    suspend fun batchDeleteCustomers(@Body ids: List<Long>): Response<ApiResult<Int>>
 
     // Archive
     @GET("/api/archive/{customerId}")
@@ -91,17 +105,17 @@ interface ApiService {
 
     // Print
     @GET("/api/print/prescription/{recordId}")
-    suspend fun getPrescriptionPdf(@Path("recordId") recordId: Long): okhttp3.ResponseBody
+    suspend fun getPrescriptionPdf(@Path("recordId") recordId: Long): Response<ResponseBody>
 
     @GET("/api/print/export/customer/{customerId}")
-    suspend fun exportCustomerExcel(@Path("customerId") customerId: Long): okhttp3.ResponseBody
+    suspend fun exportCustomerExcel(@Path("customerId") customerId: Long): Response<ResponseBody>
 
     @GET("/api/print/export/revenue")
     suspend fun exportRevenueExcel(
         @Query("startDate") startDate: String? = null,
         @Query("endDate") endDate: String? = null,
         @Query("showAll") showAll: Boolean = false
-    ): okhttp3.ResponseBody
+    ): Response<ResponseBody>
 
     // User management
     @GET("/api/sys-user/list")
@@ -135,12 +149,29 @@ interface ApiService {
     @DELETE("/api/recycle-bin/purge/{type}/{id}")
     suspend fun purgeFromRecycleBin(@Path("type") type: String, @Path("id") id: Long): Response<ApiResult<Boolean>>
 
+    @DELETE("/api/recycle-bin/purge-expired")
+    suspend fun purgeExpiredRecycleBin(): Response<ApiResult<Map<String, Int>>>
+
     @DELETE("/api/recycle-bin/empty")
     suspend fun emptyRecycleBin(): Response<ApiResult<Map<String, Int>>>
 
+    // Operation logs
+    @GET("/api/operation-log/page")
+    suspend fun getOperationLogPage(
+        @Query("operatorName") operatorName: String? = null,
+        @Query("action") action: String? = null,
+        @Query("startTime") startTime: String? = null,
+        @Query("endTime") endTime: String? = null,
+        @Query("current") current: Int = 1,
+        @Query("size") size: Int = 10
+    ): Response<ApiResult<OperationLogPage>>
+
+    @POST("/api/operation-log/cleanup")
+    suspend fun cleanupOperationLogs(): Response<ApiResult<Map<String, Any>>>
+
     // Data management
     @GET("/api/data/export")
-    suspend fun exportAllData(): okhttp3.ResponseBody
+    suspend fun exportAllData(): Response<ResponseBody>
 
     @Multipart
     @POST("/api/data/import")

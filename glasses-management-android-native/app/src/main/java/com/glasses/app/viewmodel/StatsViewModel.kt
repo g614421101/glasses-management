@@ -3,6 +3,7 @@ package com.glasses.app.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.glasses.app.data.model.SalesRecord
+import com.glasses.app.data.repository.DownloadPayload
 import com.glasses.app.data.repository.StatsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,7 +25,9 @@ data class StatsUiState(
     val endDate: String = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE),
     val currentPage: Int = 1,
     val totalPages: Int = 1,
-    val pageSize: Int = 10
+    val pageSize: Int = 10,
+    val exporting: Boolean = false,
+    val downloadPayload: DownloadPayload? = null
 )
 
 @HiltViewModel
@@ -92,6 +95,28 @@ class StatsViewModel @Inject constructor(
 
     fun clearError() {
         _uiState.value = _uiState.value.copy(error = null)
+    }
+
+    fun clearDownloadPayload() {
+        _uiState.value = _uiState.value.copy(downloadPayload = null)
+    }
+
+    /** 导出当前筛选条件下的营业额流水 Excel。 */
+    fun exportRevenue() {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(exporting = true)
+            val state = _uiState.value
+            statsRepository.exportRevenue(
+                startDate = if (state.showAll) null else state.startDate,
+                endDate = if (state.showAll) null else state.endDate,
+                showAll = state.showAll
+            ).fold(
+                onSuccess = { _uiState.value = _uiState.value.copy(exporting = false, downloadPayload = it) },
+                onFailure = { e ->
+                    _uiState.value = _uiState.value.copy(exporting = false, error = e.message ?: "导出失败")
+                }
+            )
+        }
     }
 
     fun refresh() {

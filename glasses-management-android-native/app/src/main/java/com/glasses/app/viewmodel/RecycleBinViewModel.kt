@@ -17,8 +17,10 @@ data class RecycleBinUiState(
     val filterType: String = "all",
     val showEmptyConfirm: Boolean = false,
     val showPurgeConfirm: Boolean = false,
+    val showPurgeExpiredConfirm: Boolean = false,
     val purgingType: String? = null,
-    val purgingId: Long? = null
+    val purgingId: Long? = null,
+    val message: String? = null
 )
 
 @HiltViewModel
@@ -75,11 +77,38 @@ class RecycleBinViewModel @Inject constructor(
     fun emptyRecycleBin() {
         viewModelScope.launch {
             systemRepository.emptyRecycleBin().fold(
-                onSuccess = { _uiState.value = _uiState.value.copy(showEmptyConfirm = false); loadRecycleBin() },
+                onSuccess = { result ->
+                    _uiState.value = _uiState.value.copy(
+                        showEmptyConfirm = false,
+                        message = "清空成功：顾客 ${result["customers"] ?: 0} 条，验光 ${result["optometry"] ?: 0} 条，配镜 ${result["sales"] ?: 0} 条"
+                    )
+                    loadRecycleBin()
+                },
                 onFailure = { _uiState.value = _uiState.value.copy(error = it.message) }
             )
         }
     }
+
+    fun showPurgeExpiredConfirm() { _uiState.value = _uiState.value.copy(showPurgeExpiredConfirm = true) }
+    fun hidePurgeExpiredConfirm() { _uiState.value = _uiState.value.copy(showPurgeExpiredConfirm = false) }
+
+    /** 清理删除超过保留期（后端默认 30 天）的数据。 */
+    fun purgeExpired() {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(showPurgeExpiredConfirm = false)
+            systemRepository.purgeExpired().fold(
+                onSuccess = { result ->
+                    _uiState.value = _uiState.value.copy(
+                        message = "清理完成：顾客 ${result["customers"] ?: 0} 条，验光 ${result["optometry"] ?: 0} 条，配镜 ${result["sales"] ?: 0} 条"
+                    )
+                    loadRecycleBin()
+                },
+                onFailure = { _uiState.value = _uiState.value.copy(error = it.message) }
+            )
+        }
+    }
+
+    fun clearMessage() { _uiState.value = _uiState.value.copy(message = null) }
 
     fun clearError() { _uiState.value = _uiState.value.copy(error = null) }
 }
