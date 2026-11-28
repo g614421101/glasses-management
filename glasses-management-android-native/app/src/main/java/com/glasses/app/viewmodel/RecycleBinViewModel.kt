@@ -80,7 +80,7 @@ class RecycleBinViewModel @Inject constructor(
                 onSuccess = { result ->
                     _uiState.value = _uiState.value.copy(
                         showEmptyConfirm = false,
-                        message = "清空成功：顾客 ${result["customers"] ?: 0} 条，验光 ${result["optometry"] ?: 0} 条，配镜 ${result["sales"] ?: 0} 条"
+                        message = "清空成功：顾客 ${result["customers"] ?: 0} 条，验光 ${result["optometry"] ?: 0} 条，配镜 ${result["sales"] ?: 0} 条，账号 ${result["users"] ?: 0} 个"
                     )
                     loadRecycleBin()
                 },
@@ -99,7 +99,7 @@ class RecycleBinViewModel @Inject constructor(
             systemRepository.purgeExpired().fold(
                 onSuccess = { result ->
                     _uiState.value = _uiState.value.copy(
-                        message = "清理完成：顾客 ${result["customers"] ?: 0} 条，验光 ${result["optometry"] ?: 0} 条，配镜 ${result["sales"] ?: 0} 条"
+                        message = "清理完成：顾客 ${result["customers"] ?: 0} 条，验光 ${result["optometry"] ?: 0} 条，配镜 ${result["sales"] ?: 0} 条，账号 ${result["users"] ?: 0} 个"
                     )
                     loadRecycleBin()
                 },

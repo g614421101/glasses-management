@@ -2,6 +2,7 @@ package com.glasses.app.data.api
 
 import com.glasses.app.data.model.Customer
 import com.glasses.app.data.model.CustomerPageResponse
+import com.glasses.app.data.model.ImportResult
 import com.glasses.app.data.model.LoginRequest
 import com.glasses.app.data.model.OperationLogPage
 import com.glasses.app.data.model.OptometryRecord
@@ -103,20 +104,6 @@ interface ApiService {
         @Query("showAll") showAll: Boolean = false
     ): Response<ApiResult<SalesStatsResponse>>
 
-    // Print
-    @GET("/api/print/prescription/{recordId}")
-    suspend fun getPrescriptionPdf(@Path("recordId") recordId: Long): Response<ResponseBody>
-
-    @GET("/api/print/export/customer/{customerId}")
-    suspend fun exportCustomerExcel(@Path("customerId") customerId: Long): Response<ResponseBody>
-
-    @GET("/api/print/export/revenue")
-    suspend fun exportRevenueExcel(
-        @Query("startDate") startDate: String? = null,
-        @Query("endDate") endDate: String? = null,
-        @Query("showAll") showAll: Boolean = false
-    ): Response<ResponseBody>
-
     // User management
     @GET("/api/sys-user/list")
     suspend fun getSysUserList(@Query("includeDeleted") includeDeleted: Boolean = false): Response<ApiResult<List<SysUser>>>
@@ -175,7 +162,7 @@ interface ApiService {
 
     @Multipart
     @POST("/api/data/import")
-    suspend fun importData(@Part file: okhttp3.MultipartBody.Part, @Part("mode") mode: okhttp3.RequestBody): Response<ApiResult<Map<String, Any>>>
+    suspend fun importData(@Part file: okhttp3.MultipartBody.Part, @Part("mode") mode: okhttp3.RequestBody): Response<ApiResult<ImportResult>>
 
     @POST("/api/data/reset")
     suspend fun resetData(): Response<ApiResult<String>>

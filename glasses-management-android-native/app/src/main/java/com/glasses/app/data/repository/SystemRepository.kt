@@ -1,6 +1,8 @@
 package com.glasses.app.data.repository
 
 import com.glasses.app.data.api.ApiService
+import com.glasses.app.data.api.extractErrorMessage
+import com.glasses.app.data.model.ImportResult
 import com.glasses.app.data.model.OperationLogPage
 import com.glasses.app.data.model.RecycleBinData
 import com.glasses.app.data.model.SysUser
@@ -20,7 +22,7 @@ class SystemRepository @Inject constructor(
             val response = apiService.getSysUserList(includeDeleted)
             if (response.isSuccessful && response.body()?.code == 200) {
                 Result.success(response.body()!!.data ?: emptyList())
-            } else Result.failure(Exception(response.body()?.msg ?: "获取用户列表失败"))
+            } else Result.failure(Exception(response.extractErrorMessage("获取用户列表失败")))
         } catch (e: Exception) { Result.failure(e) }
     }
 
@@ -28,7 +30,7 @@ class SystemRepository @Inject constructor(
         return try {
             val response = apiService.disableUser(id)
             if (response.isSuccessful && response.body()?.code == 200) Result.success(true)
-            else Result.failure(Exception(response.body()?.msg ?: "禁用失败"))
+            else Result.failure(Exception(response.extractErrorMessage("禁用失败")))
         } catch (e: Exception) { Result.failure(e) }
     }
 
@@ -36,7 +38,7 @@ class SystemRepository @Inject constructor(
         return try {
             val response = apiService.enableUser(id)
             if (response.isSuccessful && response.body()?.code == 200) Result.success(true)
-            else Result.failure(Exception(response.body()?.msg ?: "启用失败"))
+            else Result.failure(Exception(response.extractErrorMessage("启用失败")))
         } catch (e: Exception) { Result.failure(e) }
     }
 
@@ -44,7 +46,7 @@ class SystemRepository @Inject constructor(
         return try {
             val response = apiService.deleteUser(id)
             if (response.isSuccessful && response.body()?.code == 200) Result.success(true)
-            else Result.failure(Exception(response.body()?.msg ?: "删除失败"))
+            else Result.failure(Exception(response.extractErrorMessage("删除失败")))
         } catch (e: Exception) { Result.failure(e) }
     }
 
@@ -52,7 +54,7 @@ class SystemRepository @Inject constructor(
         return try {
             val response = apiService.restoreUser(id)
             if (response.isSuccessful && response.body()?.code == 200) Result.success(true)
-            else Result.failure(Exception(response.body()?.msg ?: "恢复失败"))
+            else Result.failure(Exception(response.extractErrorMessage("恢复失败")))
         } catch (e: Exception) { Result.failure(e) }
     }
 
@@ -60,7 +62,7 @@ class SystemRepository @Inject constructor(
         return try {
             val response = apiService.purgeUser(id)
             if (response.isSuccessful && response.body()?.code == 200) Result.success(true)
-            else Result.failure(Exception(response.body()?.msg ?: "彻底删除失败"))
+            else Result.failure(Exception(response.extractErrorMessage("彻底删除失败")))
         } catch (e: Exception) { Result.failure(e) }
     }
 
@@ -69,7 +71,7 @@ class SystemRepository @Inject constructor(
             val response = apiService.resetPassword(id)
             if (response.isSuccessful && response.body()?.code == 200) {
                 Result.success(response.body()!!.data ?: "密码已重置")
-            } else Result.failure(Exception(response.body()?.msg ?: "重置密码失败"))
+            } else Result.failure(Exception(response.extractErrorMessage("重置密码失败")))
         } catch (e: Exception) { Result.failure(e) }
     }
 
@@ -79,7 +81,7 @@ class SystemRepository @Inject constructor(
             val response = apiService.getRecycleBin(type)
             if (response.isSuccessful && response.body()?.code == 200) {
                 Result.success(response.body()!!.data ?: RecycleBinData())
-            } else Result.failure(Exception(response.body()?.msg ?: "获取回收站失败"))
+            } else Result.failure(Exception(response.extractErrorMessage("获取回收站失败")))
         } catch (e: Exception) { Result.failure(e) }
     }
 
@@ -87,7 +89,7 @@ class SystemRepository @Inject constructor(
         return try {
             val response = apiService.restoreFromRecycleBin(type, id)
             if (response.isSuccessful && response.body()?.code == 200) Result.success(true)
-            else Result.failure(Exception(response.body()?.msg ?: "恢复失败"))
+            else Result.failure(Exception(response.extractErrorMessage("恢复失败")))
         } catch (e: Exception) { Result.failure(e) }
     }
 
@@ -95,7 +97,7 @@ class SystemRepository @Inject constructor(
         return try {
             val response = apiService.purgeFromRecycleBin(type, id)
             if (response.isSuccessful && response.body()?.code == 200) Result.success(true)
-            else Result.failure(Exception(response.body()?.msg ?: "彻底删除失败"))
+            else Result.failure(Exception(response.extractErrorMessage("彻底删除失败")))
         } catch (e: Exception) { Result.failure(e) }
     }
 
@@ -104,7 +106,7 @@ class SystemRepository @Inject constructor(
             val response = apiService.emptyRecycleBin()
             if (response.isSuccessful && response.body()?.code == 200) {
                 Result.success(response.body()!!.data ?: emptyMap())
-            } else Result.failure(Exception(response.body()?.msg ?: "清空失败"))
+            } else Result.failure(Exception(response.extractErrorMessage("清空失败")))
         } catch (e: Exception) { Result.failure(e) }
     }
 
@@ -114,7 +116,7 @@ class SystemRepository @Inject constructor(
             val response = apiService.purgeExpiredRecycleBin()
             if (response.isSuccessful && response.body()?.code == 200) {
                 Result.success(response.body()?.data ?: emptyMap())
-            } else Result.failure(Exception(response.body()?.msg ?: "清理过期数据失败"))
+            } else Result.failure(Exception(response.extractErrorMessage("清理过期数据失败")))
         } catch (e: Exception) { Result.failure(e) }
     }
 
@@ -131,7 +133,7 @@ class SystemRepository @Inject constructor(
             val response = apiService.getOperationLogPage(operatorName, action, startTime, endTime, page, size)
             if (response.isSuccessful && response.body()?.code == 200) {
                 Result.success(response.body()?.data ?: OperationLogPage())
-            } else Result.failure(Exception(response.body()?.msg ?: "获取操作日志失败"))
+            } else Result.failure(Exception(response.extractErrorMessage("获取操作日志失败")))
         } catch (e: Exception) { Result.failure(e) }
     }
 
@@ -141,7 +143,7 @@ class SystemRepository @Inject constructor(
             val response = apiService.cleanupOperationLogs()
             if (response.isSuccessful && response.body()?.code == 200) {
                 Result.success(response.body()?.data ?: emptyMap())
-            } else Result.failure(Exception(response.body()?.msg ?: "清理操作日志失败"))
+            } else Result.failure(Exception(response.extractErrorMessage("清理操作日志失败")))
         } catch (e: Exception) { Result.failure(e) }
     }
 
@@ -158,7 +160,7 @@ class SystemRepository @Inject constructor(
     }
 
     /** 用系统文件选择器读取到的字节内容导入数据。 */
-    suspend fun importData(bytes: ByteArray, fileName: String, mode: String): Result<Map<String, Any>> {
+    suspend fun importData(bytes: ByteArray, fileName: String, mode: String): Result<ImportResult> {
         return try {
             val filePart = MultipartBody.Part.createFormData(
                 "file",
@@ -168,8 +170,8 @@ class SystemRepository @Inject constructor(
             val modePart = mode.toRequestBody("text/plain".toMediaTypeOrNull())
             val response = apiService.importData(filePart, modePart)
             if (response.isSuccessful && response.body()?.code == 200) {
-                Result.success(response.body()?.data ?: emptyMap())
-            } else Result.failure(Exception(response.body()?.msg ?: "导入失败"))
+                Result.success(response.body()?.data ?: ImportResult(mode = mode))
+            } else Result.failure(Exception(response.extractErrorMessage("导入失败")))
         } catch (e: Exception) { Result.failure(e) }
     }
 
@@ -178,7 +180,7 @@ class SystemRepository @Inject constructor(
             val response = apiService.resetData()
             if (response.isSuccessful && response.body()?.code == 200) {
                 Result.success(response.body()!!.data ?: "数据已重置")
-            } else Result.failure(Exception(response.body()?.msg ?: "重置失败"))
+            } else Result.failure(Exception(response.extractErrorMessage("重置失败")))
         } catch (e: Exception) { Result.failure(e) }
     }
 
@@ -189,7 +191,7 @@ class SystemRepository @Inject constructor(
             val response = apiService.updateProfile(body)
             if (response.isSuccessful && response.body()?.code == 200) {
                 Result.success(response.body()!!.data ?: emptyMap())
-            } else Result.failure(Exception(response.body()?.msg ?: "更新失败"))
+            } else Result.failure(Exception(response.extractErrorMessage("更新失败")))
         } catch (e: Exception) { Result.failure(e) }
     }
 
@@ -198,7 +200,7 @@ class SystemRepository @Inject constructor(
             val body = mapOf("oldPassword" to oldPassword, "newPassword" to newPassword, "confirmPassword" to confirmPassword)
             val response = apiService.changePassword(body)
             if (response.isSuccessful && response.body()?.code == 200) Result.success(true)
-            else Result.failure(Exception(response.body()?.msg ?: "修改密码失败"))
+            else Result.failure(Exception(response.extractErrorMessage("修改密码失败")))
         } catch (e: Exception) { Result.failure(e) }
     }
 }

@@ -19,6 +19,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import com.glasses.app.data.model.SysUser
 import com.glasses.app.theme.*
 import com.glasses.app.ui.common.bounceClick
@@ -33,6 +36,8 @@ fun SysUserScreen(
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsState()
+    val clipboardManager = LocalClipboardManager.current
+    var copyMessage by remember { mutableStateOf<String?>(null) }
 
     Scaffold(
         containerColor = Background,
@@ -215,6 +220,11 @@ fun SysUserScreen(
     }
 
     if (state.showResetPasswordDialog && state.resetPasswordResult != null) {
+        val rawResult = state.resetPasswordResult!!
+        val purePassword = rawResult
+            .removePrefix("临时密码：")
+            .removePrefix("临时密码:")
+            .trim()
         AlertDialog(
             onDismissRequest = { viewModel.hideResetPasswordDialog() },
             containerColor = Color.White,
@@ -231,20 +241,69 @@ fun SysUserScreen(
                     Text("密码已重置", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 20.sp)
                 }
             },
-            text = { Text("临时密码: ${state.resetPasswordResult}\n请告知用户登录后立即修改密码。", color = TextSecondary) },
+            text = {
+                Column {
+                    Text("临时密码：", color = TextSecondary, fontSize = 13.sp)
+                    Spacer(Modifier.height(6.dp))
+                    SelectionContainer {
+                        Text(
+                            text = purePassword,
+                            color = Primary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text("请告知用户登录后立即修改密码。", color = TextSecondary, fontSize = 13.sp)
+                }
+            },
             confirmButton = {
                 val resetCloseInteractionSource = remember { MutableInteractionSource() }
                 Button(
-                    onClick = { viewModel.hideResetPasswordDialog() },
+                    onClick = {
+                        clipboardManager.setText(AnnotatedString(purePassword))
+                        copyMessage = "临时密码已复制到剪贴板"
+                        viewModel.hideResetPasswordDialog()
+                    },
                     interactionSource = resetCloseInteractionSource,
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Primary),
                     modifier = Modifier.bounceClick(resetCloseInteractionSource)
                 ) {
-                    Text("已复制新密码并关闭", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("复制密码并关闭", color = Color.White, fontWeight = FontWeight.Bold)
                 }
             }
         )
+    }
+
+    if (copyMessage != null) {
+        Snackbar(
+            modifier = Modifier.padding(16.dp),
+            action = {
+                TextButton(onClick = { copyMessage = null }) {
+                    Text("关闭", color = Primary)
+                }
+            },
+            containerColor = Color.White,
+            contentColor = TextPrimary
+        ) {
+            Text(copyMessage!!)
+        }
+    }
+
+    if (state.error != null) {
+        Snackbar(
+            modifier = Modifier.padding(16.dp),
+            action = {
+                TextButton(onClick = { viewModel.clearError() }) {
+                    Text("关闭", color = Primary)
+                }
+            },
+            containerColor = Color.White,
+            contentColor = Error
+        ) {
+            Text(state.error!!)
+        }
     }
 }
 

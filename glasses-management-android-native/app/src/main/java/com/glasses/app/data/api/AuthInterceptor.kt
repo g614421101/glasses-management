@@ -8,18 +8,31 @@ class AuthInterceptor : Interceptor {
     companion object {
         @Volatile
         var token: String? = null
+
+        private val PUBLIC_PATHS = setOf(
+            "/api/auth/login",
+            "/api/auth/register",
+            "/api/system/lan-info",
+            "/api/system/setup-status",
+            "/api/system/setup"
+        )
     }
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val currentToken = token
+        val original = chain.request()
         val request = if (!currentToken.isNullOrEmpty()) {
-            chain.request().newBuilder()
+            original.newBuilder()
                 .header("Authorization", currentToken)
                 .build()
         } else {
-            chain.request()
+            original
         }
 
-        return chain.proceed(request)
+        val response = chain.proceed(request)
+        if (response.code == 401 && !currentToken.isNullOrEmpty() && original.url.encodedPath !in PUBLIC_PATHS) {
+            SessionEventBus.notifyUnauthorized()
+        }
+        return response
     }
 }

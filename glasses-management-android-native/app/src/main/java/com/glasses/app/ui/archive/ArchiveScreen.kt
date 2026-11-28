@@ -30,7 +30,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.glasses.app.theme.*
 import com.glasses.app.ui.common.bounceClick
 import com.glasses.app.ui.common.staggeredEntrance
-import com.glasses.app.util.rememberDownloadSaver
 import com.glasses.app.viewmodel.ArchiveViewModel
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -49,12 +48,14 @@ fun ArchiveScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
 
-    // 打印/导出：拿到后端生成的文件后交给系统文件保存器（保存后可打开）
-    val downloadSaver = rememberDownloadSaver(onMessage = viewModel::showMessage)
-    LaunchedEffect(state.downloadPayload) {
-        val payload = state.downloadPayload ?: return@LaunchedEffect
-        downloadSaver.launch(payload, payload.mimeType == "application/pdf")
-        viewModel.clearDownloadPayload()
+    val optometryOptions = remember(state.timeline) {
+        state.timeline
+            .filter { it.type == "OPTOMETRY" }
+            .mapNotNull { item ->
+                val map = item.data as? Map<*, *> ?: return@mapNotNull null
+                val parsed = parseOptometry(map)
+                if (parsed.id != null) parsed else null
+            }
     }
 
     LaunchedEffect(customerId) {
@@ -83,21 +84,6 @@ fun ArchiveScreen(
                     }
                 },
                 actions = {
-                    if (state.exporting) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(22.dp).padding(end = 4.dp),
-                            color = Primary,
-                            strokeWidth = 2.dp
-                        )
-                    }
-                    val exportInteractionSource = remember { MutableInteractionSource() }
-                    IconButton(
-                        onClick = { viewModel.exportCustomerExcel() },
-                        interactionSource = exportInteractionSource,
-                        modifier = Modifier.bounceClick(exportInteractionSource)
-                    ) {
-                        Icon(Icons.Default.FileDownload, contentDescription = "导出配镜记录 Excel")
-                    }
                     val refreshInteractionSource = remember { MutableInteractionSource() }
                     IconButton(
                         onClick = { viewModel.refresh() },
@@ -246,6 +232,7 @@ fun ArchiveScreen(
                         TimelineCard(
                             item = item,
                             index = index,
+                            optometryOptions = optometryOptions,
                             onEditOptometry = { record ->
                                 viewModel.showEditOptometry(record)
                             },
@@ -254,9 +241,6 @@ fun ArchiveScreen(
                             },
                             onDelete = { type, id ->
                                 viewModel.showDeleteConfirm(type, id)
-                            },
-                            onExportPrescription = { recordId ->
-                                viewModel.exportPrescription(recordId)
                             }
                         )
                     }
@@ -284,27 +268,6 @@ fun ArchiveScreen(
                 Text(state.error!!)
             }
         }
-
-        // 导出/打印结果提示
-        if (state.message != null) {
-            Snackbar(
-                modifier = Modifier.padding(16.dp),
-                action = {
-                    val msgInteractionSource = remember { MutableInteractionSource() }
-                    TextButton(
-                        onClick = { viewModel.clearMessage() },
-                        interactionSource = msgInteractionSource,
-                        modifier = Modifier.bounceClick(msgInteractionSource)
-                    ) {
-                        Text("关闭", color = Primary)
-                    }
-                },
-                containerColor = Color.White,
-                contentColor = TextPrimary
-            ) {
-                Text(state.message!!)
-            }
-        }
     }
 
     // Dialogs
@@ -328,6 +291,7 @@ fun ArchiveScreen(
     if (state.showAddSales) {
         SalesDialog(
             title = "新增配镜单",
+            optometryOptions = optometryOptions,
             onDismiss = { viewModel.hideAddSales() },
             onConfirm = { viewModel.addSales(it) }
         )
@@ -337,6 +301,7 @@ fun ArchiveScreen(
         SalesDialog(
             title = "编辑配镜单",
             record = state.editingSales,
+            optometryOptions = optometryOptions,
             onDismiss = { viewModel.hideEditSales() },
             onConfirm = { viewModel.updateSales(it) }
         )
@@ -391,10 +356,10 @@ fun ArchiveScreen(
 private fun TimelineCard(
     item: TimelineItem,
     index: Int,
+    optometryOptions: List<OptometryRecord>,
     onEditOptometry: (OptometryRecord) -> Unit,
     onEditSales: (SalesRecord) -> Unit,
-    onDelete: (String, Long) -> Unit,
-    onExportPrescription: (Long) -> Unit
+    onDelete: (String, Long) -> Unit
 ) {
     val isOptometry = item.type == "OPTOMETRY"
     var showDetail by remember { mutableStateOf(false) }
@@ -636,6 +601,32 @@ private fun TimelineCard(
                 } else {
                     val sales = parseSales(dataMap)
 
+                    // 关联验光记录
+                    if (sales.optometryId != null) {
+                        val linkedOpto = optometryOptions.find { it.id == sales.optometryId }
+                        Surface(shape = RoundedCornerShape(14.dp), color = Background, modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.padding(14.dp)) {
+                                SectionHeader(icon = Icons.Default.Visibility, label = "关联验光记录", tint = Primary)
+                                Spacer(modifier = Modifier.height(8.dp))
+                                if (linkedOpto != null) {
+                                    Text(
+                                        text = formatOptometryOptionLabel(linkedOpto),
+                                        fontSize = 13.sp,
+                                        color = TextPrimary,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                } else {
+                                    Text(
+                                        text = "验光记录 #${sales.optometryId}（可能已删除）",
+                                        fontSize = 13.sp,
+                                        color = TextSecondary
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                    }
+
                     // 镜架
                     Surface(shape = RoundedCornerShape(14.dp), color = Background, modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(14.dp)) {
@@ -745,28 +736,6 @@ private fun TimelineCard(
                             Text("删除", color = Error, fontWeight = FontWeight.SemiBold)
                         }
                     }
-
-                    // 配镜单可打印处方单 PDF（后端 /api/print/prescription/{recordId}）
-                    if (!isOptometry) {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        val printInteractionSource = remember { MutableInteractionSource() }
-                        Button(
-                            onClick = {
-                                showDetail = false
-                                onExportPrescription(recordId)
-                            },
-                            interactionSource = printInteractionSource,
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Primary),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .bounceClick(printInteractionSource)
-                        ) {
-                            Icon(Icons.Default.Print, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("生成/打印处方单", color = Color.White, fontWeight = FontWeight.Bold)
-                        }
-                    }
                 }
             }
         }
@@ -862,7 +831,8 @@ private fun parseOptometry(map: Map<*, *>): OptometryRecord {
         addPower = (map["addPower"] as? Number)?.let { BigDecimal.valueOf(it.toDouble()) },
         optometristName = map["optometristName"] as? String,
         remark = map["remark"] as? String,
-        examDate = map["examDate"] as? String
+        examDate = map["examDate"] as? String,
+        createTime = map["createTime"] as? String
     )
 }
 
@@ -1126,14 +1096,24 @@ private fun OptometryDialog(
     }
 }
 
+private fun formatOptometryOptionLabel(opt: OptometryRecord): String {
+    val date = dateStrShort(opt.examDate) ?: dateStrShort(opt.createTime) ?: "验光单 #${opt.id ?: ""}"
+    val od = formatOptometryValue(opt.odSph, opt.odCyl)
+    val os = formatOptometryValue(opt.osSph, opt.osCyl)
+    return "$date · 右 $od / 左 $os"
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SalesDialog(
     title: String,
     record: SalesRecord? = null,
+    optometryOptions: List<OptometryRecord> = emptyList(),
     onDismiss: () -> Unit,
     onConfirm: (SalesRecord) -> Unit
 ) {
+    var selectedOptometryId by remember(record) { mutableStateOf(record?.optometryId) }
+    var optometryMenuExpanded by remember { mutableStateOf(false) }
     var frameBrand by remember { mutableStateOf(record?.frameBrand ?: "") }
     var frameModel by remember { mutableStateOf(record?.frameModel ?: "") }
     var frameQuantity by remember { mutableStateOf(record?.frameQuantity?.toString() ?: "1") }
@@ -1190,9 +1170,53 @@ private fun SalesDialog(
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            // ── 销售日期 ──
+            // ── 关联验光与销售日期 ──
             Surface(shape = sectionShape, color = Background, modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp)) {
+                    val selectedOptoText = selectedOptometryId?.let { id ->
+                        optometryOptions.find { it.id == id }?.let(::formatOptometryOptionLabel)
+                            ?: "验光记录 #$id"
+                    } ?: "不关联验光记录"
+                    ExposedDropdownMenuBox(
+                        expanded = optometryMenuExpanded,
+                        onExpandedChange = { optometryMenuExpanded = it }
+                    ) {
+                        OutlinedTextField(
+                            value = selectedOptoText,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("关联验光记录（可选）") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = optometryMenuExpanded) },
+                            singleLine = true,
+                            colors = fieldColors,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .menuAnchor()
+                                .fillMaxWidth()
+                        )
+                        ExposedDropdownMenu(
+                            expanded = optometryMenuExpanded,
+                            onDismissRequest = { optometryMenuExpanded = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("不关联验光记录", color = TextSecondary) },
+                                onClick = {
+                                    selectedOptometryId = null
+                                    optometryMenuExpanded = false
+                                }
+                            )
+                            optometryOptions.forEach { opt ->
+                                DropdownMenuItem(
+                                    text = { Text(formatOptometryOptionLabel(opt), color = TextPrimary) },
+                                    onClick = {
+                                        selectedOptometryId = opt.id
+                                        optometryMenuExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
                     DatePickerField(
                         label = "销售日期",
                         date = salesDate,
@@ -1327,7 +1351,7 @@ private fun SalesDialog(
                             SalesRecord(
                                 id = record?.id,
                                 customerId = record?.customerId,
-                                optometryId = record?.optometryId,
+                                optometryId = selectedOptometryId,
                                 frameBrand = frameBrand.ifBlank { null },
                                 frameModel = frameModel.ifBlank { null },
                                 frameQuantity = fq,

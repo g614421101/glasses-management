@@ -1,8 +1,6 @@
 package com.glasses.app.util
 
 import android.content.ContentResolver
-import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.compose.runtime.Composable
@@ -29,31 +27,11 @@ fun ContentResolver.queryDisplayName(uri: Uri, fallback: String = "data.json"): 
     }.getOrNull()?.takeIf { it.isNotBlank() } ?: fallback
 }
 
-/** 用系统内置的“打开方式”打开已保存的文档（PDF / Excel 等）。 */
-fun openDocument(context: Context, uri: Uri, mimeType: String) {
-    val intent = Intent(Intent.ACTION_VIEW).apply {
-        setDataAndType(uri, mimeType)
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    }
-    runCatching { context.startActivity(intent) }
-        .onFailure {
-            // 设备上没有对应阅读器时，至少让用户能分享出去
-            val share = Intent(Intent.ACTION_SEND).apply {
-                type = mimeType
-                putExtra(Intent.EXTRA_STREAM, uri)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            runCatching { context.startActivity(Intent.createChooser(share, "分享文件")) }
-        }
-}
-
 /**
- * 通过 SAF 保存二进制文件（无需存储权限），保存后可选调用系统应用打开。
+ * 通过 SAF 保存导出文件（如 JSON 备份，无需存储权限）。
  */
 class DownloadSaver internal constructor(
-    val launch: (payload: DownloadPayload, openAfterSave: Boolean) -> Unit
+    val launch: (payload: DownloadPayload) -> Unit
 )
 
 @Composable
@@ -62,7 +40,6 @@ fun rememberDownloadSaver(
 ): DownloadSaver {
     val context = LocalContext.current
     var pendingPayload by remember { mutableStateOf<DownloadPayload?>(null) }
-    var openAfterSave by remember { mutableStateOf(false) }
 
     val launcher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("*/*")
@@ -76,16 +53,14 @@ fun rememberDownloadSaver(
         }
         written.onSuccess {
             onMessage("已保存 ${payload.fileName}")
-            if (openAfterSave) openDocument(context, uri, payload.mimeType)
         }.onFailure {
             onMessage("保存失败：${it.message ?: "未知错误"}")
         }
     }
 
     return remember {
-        DownloadSaver { payload, open ->
+        DownloadSaver { payload ->
             pendingPayload = payload
-            openAfterSave = open
             launcher.launch(sanitizeFileName(payload.fileName))
         }
     }

@@ -33,10 +33,17 @@ import com.glasses.app.viewmodel.CustomerViewModel
 @Composable
 fun CustomerScreen(
     modifier: Modifier = Modifier,
+    autoShowAdd: Boolean = false,
     viewModel: CustomerViewModel = hiltViewModel(),
     onNavigateToArchive: (Long) -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsState()
+
+    LaunchedEffect(autoShowAdd) {
+        if (autoShowAdd) {
+            viewModel.showAddDialog()
+        }
+    }
 
     Column(
         modifier = modifier
@@ -372,6 +379,79 @@ fun CustomerScreen(
                     Text("取消", color = TextSecondary, fontWeight = FontWeight.SemiBold)
                 }
             }
+        )
+    }
+
+    if (state.conflictCustomer != null) {
+        val conflict = state.conflictCustomer!!
+        val inRecycleBin = conflict.deleted == true
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissConflictDialog() },
+            containerColor = Color.White,
+            shape = RoundedCornerShape(24.dp),
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.Warning,
+                        contentDescription = null,
+                        tint = Color(0xFFF59E0B),
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("手机号已存在", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                }
+            },
+            text = {
+                Text(
+                    if (inRecycleBin) {
+                        "该手机号已关联顾客「${conflict.name}」，但该档案目前位于回收站中。请先前往回收站恢复或彻底删除。"
+                    } else {
+                        "该手机号已关联顾客「${conflict.name}」。是否直接进入该顾客的视光档案？"
+                    },
+                    color = TextSecondary
+                )
+            },
+            confirmButton = {
+                val confirmInteractionSource = remember { MutableInteractionSource() }
+                if (inRecycleBin || conflict.id == null) {
+                    Button(
+                        onClick = { viewModel.dismissConflictDialog() },
+                        interactionSource = confirmInteractionSource,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Primary),
+                        modifier = Modifier.bounceClick(confirmInteractionSource)
+                    ) {
+                        Text("知道了", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                } else {
+                    Button(
+                        onClick = {
+                            val targetId = conflict.id
+                            viewModel.dismissConflictDialog()
+                            viewModel.hideAddDialog()
+                            onNavigateToArchive(targetId)
+                        },
+                        interactionSource = confirmInteractionSource,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Primary),
+                        modifier = Modifier.bounceClick(confirmInteractionSource)
+                    ) {
+                        Text("查看档案", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                }
+            },
+            dismissButton = if (!inRecycleBin && conflict.id != null) {
+                {
+                    val cancelInteractionSource = remember { MutableInteractionSource() }
+                    TextButton(
+                        onClick = { viewModel.dismissConflictDialog() },
+                        interactionSource = cancelInteractionSource,
+                        modifier = Modifier.bounceClick(cancelInteractionSource)
+                    ) {
+                        Text("取消", color = TextSecondary, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            } else null
         )
     }
 

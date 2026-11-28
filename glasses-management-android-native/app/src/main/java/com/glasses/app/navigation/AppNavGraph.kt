@@ -30,6 +30,7 @@ object Routes {
     const val REGISTER = "register"
     const val HOME = "home"
     const val CUSTOMER = "customer"
+    const val CUSTOMER_WITH_ARGS = "customer?add={add}"
     const val STATS = "stats"
     const val ARCHIVE = "archive/{customerId}"
     const val SYS_USER = "sys-user"
@@ -94,8 +95,18 @@ fun AppNavGraph(
             HomeScreen(navController = navController)
         }
 
-        composable(Routes.CUSTOMER) {
+        composable(
+            route = Routes.CUSTOMER_WITH_ARGS,
+            arguments = listOf(
+                navArgument("add") {
+                    type = NavType.BoolType
+                    defaultValue = false
+                }
+            )
+        ) { backStackEntry ->
+            val autoShowAdd = backStackEntry.arguments?.getBoolean("add") ?: false
             CustomerScreen(
+                autoShowAdd = autoShowAdd,
                 onNavigateToArchive = { customerId ->
                     navController.navigate("archive/$customerId")
                 }

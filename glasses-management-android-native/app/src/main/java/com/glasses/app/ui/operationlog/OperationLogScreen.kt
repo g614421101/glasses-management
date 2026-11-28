@@ -111,37 +111,39 @@ fun OperationLogScreen(
             // ── 筛选条件 ──
             Surface(color = Color.White, shadowElevation = 2.dp) {
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
-                            value = state.operatorName,
-                            onValueChange = viewModel::onOperatorNameChange,
-                            placeholder = { Text("操作人", color = TextTertiary) },
-                            leadingIcon = { Icon(Icons.Default.Person, null, tint = Primary) },
-                            singleLine = true,
-                            shape = RoundedCornerShape(20.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = TextPrimary,
-                                unfocusedTextColor = TextPrimary,
-                                focusedBorderColor = Primary,
-                                unfocusedBorderColor = BorderColor,
-                                focusedContainerColor = Color.White,
-                                unfocusedContainerColor = Color.White
-                            ),
-                            modifier = Modifier.weight(1f)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        val searchInteractionSource = remember { MutableInteractionSource() }
-                        IconButton(
-                            onClick = { viewModel.search() },
-                            interactionSource = searchInteractionSource,
-                            modifier = Modifier
-                                .size(44.dp)
-                                .background(PrimaryLight, CircleShape)
-                                .bounceClick(searchInteractionSource)
-                        ) { Icon(Icons.Default.Search, "查询", tint = Primary, modifier = Modifier.size(20.dp)) }
-                    }
+                    if (isAdmin) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(
+                                value = state.operatorName,
+                                onValueChange = viewModel::onOperatorNameChange,
+                                placeholder = { Text("操作人", color = TextTertiary) },
+                                leadingIcon = { Icon(Icons.Default.Person, null, tint = Primary) },
+                                singleLine = true,
+                                shape = RoundedCornerShape(20.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = TextPrimary,
+                                    unfocusedTextColor = TextPrimary,
+                                    focusedBorderColor = Primary,
+                                    unfocusedBorderColor = BorderColor,
+                                    focusedContainerColor = Color.White,
+                                    unfocusedContainerColor = Color.White
+                                ),
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            val searchInteractionSource = remember { MutableInteractionSource() }
+                            IconButton(
+                                onClick = { viewModel.search() },
+                                interactionSource = searchInteractionSource,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .background(PrimaryLight, CircleShape)
+                                    .bounceClick(searchInteractionSource)
+                            ) { Icon(Icons.Default.Search, "查询", tint = Primary, modifier = Modifier.size(20.dp)) }
+                        }
 
-                    Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(8.dp))
+                    }
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.horizontalScroll(rememberScrollState())

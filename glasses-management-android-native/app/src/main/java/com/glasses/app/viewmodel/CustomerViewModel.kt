@@ -3,6 +3,7 @@ package com.glasses.app.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.glasses.app.data.model.Customer
+import com.glasses.app.data.repository.CustomerPhoneConflictException
 import com.glasses.app.data.repository.CustomerRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,6 +25,8 @@ data class CustomerUiState(
     val editingCustomer: Customer? = null,
     val showDeleteConfirm: Boolean = false,
     val deletingCustomer: Customer? = null,
+    /** 新增顾客触发 409 手机号冲突时保存后端返回的已有顾客 */
+    val conflictCustomer: Customer? = null,
     // 批量删除（对齐后端 /api/customer/batch-delete）
     val selectionMode: Boolean = false,
     val selectedIds: Set<Long> = emptySet(),
@@ -111,10 +114,17 @@ class CustomerViewModel @Inject constructor(
                     loadCustomers()
                 },
                 onFailure = { e ->
-                    _uiState.value = _uiState.value.copy(
-                        isLoading = false,
-                        error = e.message
-                    )
+                    if (e is CustomerPhoneConflictException) {
+                        _uiState.value = _uiState.value.copy(
+                            isLoading = false,
+                            conflictCustomer = e.existingCustomer
+                        )
+                    } else {
+                        _uiState.value = _uiState.value.copy(
+                            isLoading = false,
+                            error = e.message
+                        )
+                    }
                 }
             )
         }
@@ -173,6 +183,10 @@ class CustomerViewModel @Inject constructor(
                 }
             )
         }
+    }
+
+    fun dismissConflictDialog() {
+        _uiState.value = _uiState.value.copy(conflictCustomer = null)
     }
 
     fun clearError() {

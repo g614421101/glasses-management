@@ -36,7 +36,7 @@ fun BottomNavBar(
         modifier = Modifier.shadow(8.dp, spotColor = CardShadow)
     ) {
         BottomNavItem.entries.forEach { item ->
-            val selected = currentRoute == item.route
+            val selected = currentRoute == item.route || currentRoute?.startsWith("${item.route}?") == true
             val scale by animateFloatAsState(if (selected) 1.15f else 1.0f, label = "iconScale")
             NavigationBarItem(
                 selected = selected,

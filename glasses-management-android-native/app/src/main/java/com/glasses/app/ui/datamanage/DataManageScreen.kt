@@ -50,7 +50,7 @@ fun DataManageScreen(
     val downloadSaver = rememberDownloadSaver(onMessage = viewModel::showMessage)
     LaunchedEffect(state.downloadPayload) {
         val payload = state.downloadPayload ?: return@LaunchedEffect
-        downloadSaver.launch(payload, false)
+        downloadSaver.launch(payload)
         viewModel.clearDownloadPayload()
     }
 
@@ -62,7 +62,7 @@ fun DataManageScreen(
         scope.launch {
             val fileName = context.contentResolver.queryDisplayName(uri, "backup.json")
             val bytes = withContext(Dispatchers.IO) { context.contentResolver.readBytes(uri) }
-            viewModel.importData(bytes, fileName)
+            viewModel.onImportFileSelected(bytes, fileName)
         }
     }
 
@@ -264,6 +264,54 @@ fun DataManageScreen(
                 ) { Text(state.error!!) }
             }
         }
+    }
+
+    if (state.pendingReplaceFile != null) {
+        AlertDialog(
+            onDismissRequest = { viewModel.cancelReplaceImport() },
+            containerColor = Color.White,
+            shape = RoundedCornerShape(24.dp),
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.Warning,
+                        contentDescription = null,
+                        tint = Error,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("确认全量替换导入", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                }
+            },
+            text = {
+                Text(
+                    "即将使用「${state.pendingReplaceFile!!.fileName}」执行全量替换。\n此操作会先清空所有顾客、验光、配镜记录及非管理员账号（管理员账号保留），是否继续？",
+                    color = TextSecondary
+                )
+            },
+            confirmButton = {
+                val confirmInteractionSource = remember { MutableInteractionSource() }
+                Button(
+                    onClick = { viewModel.confirmReplaceImport() },
+                    interactionSource = confirmInteractionSource,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Error),
+                    modifier = Modifier.bounceClick(confirmInteractionSource)
+                ) {
+                    Text("确认替换", color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                val cancelInteractionSource = remember { MutableInteractionSource() }
+                TextButton(
+                    onClick = { viewModel.cancelReplaceImport() },
+                    interactionSource = cancelInteractionSource,
+                    modifier = Modifier.bounceClick(cancelInteractionSource)
+                ) {
+                    Text("取消", color = TextSecondary, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        )
     }
 
     if (state.showResetConfirm) {

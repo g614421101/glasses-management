@@ -18,6 +18,9 @@ data class AuthUiState(
     val isLoggedIn: Boolean = false,
     val error: String? = null,
     val user: User? = null,
+    val mustChangePassword: Boolean = false,
+    /** 登录后若后端要求修改默认/临时密码，触发一次跳转到个人资料页 */
+    val shouldRedirectToProfile: Boolean = false,
     /** null=未知（未查询），true=后端已初始化管理员，false=需先初始化 */
     val systemInitialized: Boolean? = null,
     val setupSuccess: Boolean = false,
@@ -41,15 +44,22 @@ class AuthViewModel @Inject constructor(
     val role: StateFlow<String?> = authRepository.role
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
+    val mustChangePassword: StateFlow<Boolean> = authRepository.mustChangePassword
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
     fun login(username: String, password: String) {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, error = null)
             val result = authRepository.login(username, password)
             result.fold(
-                onSuccess = { _ ->
+                onSuccess = { data ->
+                    val mustChange = data["mustChangePassword"] as? Boolean ?: false
                     _uiState.value = _uiState.value.copy(
                         isLoading = false,
-                        isLoggedIn = true
+                        isLoggedIn = true,
+                        mustChangePassword = mustChange,
+                        shouldRedirectToProfile = mustChange,
+                        setupSuccess = false
                     )
                 },
                 onFailure = { e ->
@@ -92,6 +102,20 @@ class AuthViewModel @Inject constructor(
         viewModelScope.launch {
             authRepository.logout()
             _uiState.value = AuthUiState()
+        }
+    }
+
+    /** 收到全局 HTTP 401 时清理本地登录态并提示重新登录。 */
+    fun handleUnauthorized(message: String) {
+        viewModelScope.launch {
+            authRepository.logout()
+            _uiState.value = AuthUiState(error = message)
+        }
+    }
+
+    fun consumeProfileRedirect() {
+        if (_uiState.value.shouldRedirectToProfile) {
+            _uiState.value = _uiState.value.copy(shouldRedirectToProfile = false)
         }
     }
 
@@ -151,11 +175,16 @@ class AuthViewModel @Inject constructor(
             authRepository.getUserInfo().onSuccess { user ->
                 _uiState.value = _uiState.value.copy(
                     isLoggedIn = true,
-                    user = user
+                    user = user,
+                    mustChangePassword = user.mustChangePassword == true
                 )
             }.onFailure {
                 // token 失效或后端不可达：保持登录页，由用户手动登录
-                if (it.message?.contains("401") == true || it.message?.contains("未登录") == true) {
+                if (it.message?.contains("401") == true ||
+                    it.message?.contains("未登录") == true ||
+                    it.message?.contains("请先登录") == true ||
+                    it.message?.contains("已失效") == true
+                ) {
                     authRepository.logout()
                 }
             }

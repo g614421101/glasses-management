@@ -8,7 +8,6 @@ import com.glasses.app.data.model.SalesRecord
 import com.glasses.app.data.model.TimelineItem
 import com.glasses.app.data.repository.ArchiveRepository
 import com.glasses.app.data.repository.CustomerRepository
-import com.glasses.app.data.repository.DownloadPayload
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,11 +27,7 @@ data class ArchiveUiState(
     val editingSales: SalesRecord? = null,
     val showDeleteConfirm: Boolean = false,
     val deletingType: String? = null,
-    val deletingId: Long? = null,
-    // 打印 / 导出（处方单 PDF、顾客配镜记录 Excel）
-    val exporting: Boolean = false,
-    val downloadPayload: DownloadPayload? = null,
-    val message: String? = null
+    val deletingId: Long? = null
 )
 
 @HiltViewModel
@@ -199,49 +194,6 @@ class ArchiveViewModel @Inject constructor(
 
     fun clearError() {
         _uiState.value = _uiState.value.copy(error = null)
-    }
-
-    fun clearMessage() {
-        _uiState.value = _uiState.value.copy(message = null)
-    }
-
-    fun showMessage(text: String) {
-        _uiState.value = _uiState.value.copy(message = text)
-    }
-
-    fun clearDownloadPayload() {
-        _uiState.value = _uiState.value.copy(downloadPayload = null)
-    }
-
-    /** 生成配镜单处方 PDF，交给界面层保存/打印。 */
-    fun exportPrescription(recordId: Long) {
-        viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(exporting = true)
-            archiveRepository.getPrescriptionPdf(recordId).fold(
-                onSuccess = {
-                    _uiState.value = _uiState.value.copy(exporting = false, downloadPayload = it)
-                },
-                onFailure = { e ->
-                    _uiState.value = _uiState.value.copy(exporting = false, error = e.message ?: "处方单生成失败")
-                }
-            )
-        }
-    }
-
-    /** 导出当前顾客全部配镜记录为 Excel。 */
-    fun exportCustomerExcel() {
-        val customerId = _uiState.value.customer?.id ?: return
-        viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(exporting = true)
-            archiveRepository.exportCustomerExcel(customerId).fold(
-                onSuccess = {
-                    _uiState.value = _uiState.value.copy(exporting = false, downloadPayload = it)
-                },
-                onFailure = { e ->
-                    _uiState.value = _uiState.value.copy(exporting = false, error = e.message ?: "导出失败")
-                }
-            )
-        }
     }
 
     fun refresh() {

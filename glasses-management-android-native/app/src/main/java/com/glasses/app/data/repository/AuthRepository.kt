@@ -1,10 +1,12 @@
 package com.glasses.app.data.repository
 
 import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.glasses.app.data.api.ApiService
 import com.glasses.app.data.api.AuthInterceptor
+import com.glasses.app.data.api.extractErrorMessage
 import com.glasses.app.data.model.LoginRequest
 import com.glasses.app.data.model.RegisterRequest
 import com.glasses.app.data.model.User
@@ -27,11 +29,13 @@ class AuthRepository @Inject constructor(
         private val TOKEN_KEY = stringPreferencesKey("auth_token")
         private val USERNAME_KEY = stringPreferencesKey("username")
         private val ROLE_KEY = stringPreferencesKey("role")
+        private val MUST_CHANGE_PASSWORD_KEY = booleanPreferencesKey("must_change_password")
     }
 
     val token: Flow<String?> = context.dataStore.data.map { it[TOKEN_KEY] }
     val username: Flow<String?> = context.dataStore.data.map { it[USERNAME_KEY] }
     val role: Flow<String?> = context.dataStore.data.map { it[ROLE_KEY] }
+    val mustChangePassword: Flow<Boolean> = context.dataStore.data.map { it[MUST_CHANGE_PASSWORD_KEY] ?: false }
 
     init {
         CoroutineScope(Dispatchers.IO).launch {
@@ -47,13 +51,15 @@ class AuthRepository @Inject constructor(
             if (response.isSuccessful && response.body()?.code == 200) {
                 val data = response.body()?.data ?: return Result.failure(Exception("服务器返回数据为空"))
                 val token = data["token"] as? String ?: return Result.failure(Exception("未获取到 Token"))
+                val mustChange = data["mustChangePassword"] as? Boolean ?: false
                 saveToken(token)
                 AuthInterceptor.token = token
                 (data["username"] as? String)?.let { saveUsername(it) }
                 (data["role"] as? String)?.let { saveRole(it) }
+                saveMustChangePassword(mustChange)
                 Result.success(data)
             } else {
-                Result.failure(Exception(response.body()?.msg ?: "登录失败"))
+                Result.failure(Exception(response.extractErrorMessage("登录失败")))
             }
         } catch (e: Exception) {
             Result.failure(e)
@@ -74,7 +80,7 @@ class AuthRepository @Inject constructor(
             if (response.isSuccessful && response.body()?.code == 200) {
                 Result.success(response.body()?.data ?: "注册成功")
             } else {
-                Result.failure(Exception(response.body()?.msg ?: "注册失败"))
+                Result.failure(Exception(response.extractErrorMessage("注册失败")))
             }
         } catch (e: Exception) {
             Result.failure(e)
@@ -86,9 +92,12 @@ class AuthRepository @Inject constructor(
             val response = apiService.getUserInfo()
             if (response.isSuccessful && response.body()?.code == 200) {
                 val user = response.body()?.data ?: return Result.failure(Exception("服务器返回数据为空"))
+                user.username?.let { saveUsername(it) }
+                user.role?.let { saveRole(it) }
+                saveMustChangePassword(user.mustChangePassword == true)
                 Result.success(user)
             } else {
-                Result.failure(Exception(response.body()?.msg ?: "获取用户信息失败"))
+                Result.failure(Exception(response.extractErrorMessage("获取用户信息失败")))
             }
         } catch (e: Exception) {
             Result.failure(e)
@@ -103,7 +112,7 @@ class AuthRepository @Inject constructor(
                 val initialized = response.body()?.data?.get("initialized") as? Boolean ?: true
                 Result.success(initialized)
             } else {
-                Result.failure(Exception(response.body()?.msg ?: "获取初始化状态失败"))
+                Result.failure(Exception(response.extractErrorMessage("获取初始化状态失败")))
             }
         } catch (e: Exception) {
             Result.failure(e)
@@ -128,11 +137,19 @@ class AuthRepository @Inject constructor(
             if (response.isSuccessful && response.body()?.code == 200) {
                 Result.success(response.body()?.data ?: "初始化成功")
             } else {
-                Result.failure(Exception(response.body()?.msg ?: "初始化失败"))
+                Result.failure(Exception(response.extractErrorMessage("初始化失败")))
             }
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    suspend fun updateCachedUsername(username: String) {
+        saveUsername(username)
+    }
+
+    suspend fun clearMustChangePassword() {
+        saveMustChangePassword(false)
     }
 
     suspend fun logout() {
@@ -141,6 +158,7 @@ class AuthRepository @Inject constructor(
             it.remove(TOKEN_KEY)
             it.remove(USERNAME_KEY)
             it.remove(ROLE_KEY)
+            it.remove(MUST_CHANGE_PASSWORD_KEY)
         }
     }
 
@@ -154,5 +172,9 @@ class AuthRepository @Inject constructor(
 
     private suspend fun saveRole(role: String) {
         context.dataStore.edit { it[ROLE_KEY] = role }
+    }
+
+    private suspend fun saveMustChangePassword(value: Boolean) {
+        context.dataStore.edit { it[MUST_CHANGE_PASSWORD_KEY] = value }
     }
 }

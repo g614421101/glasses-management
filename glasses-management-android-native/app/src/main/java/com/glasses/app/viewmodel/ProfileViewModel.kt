@@ -15,6 +15,7 @@ data class ProfileUiState(
     val phone: String = "",
     val realName: String = "",
     val role: String = "",
+    val mustChangePassword: Boolean = false,
     val isEditing: Boolean = false,
     val isLoading: Boolean = false,
     val error: String? = null,
@@ -43,6 +44,7 @@ class ProfileViewModel @Inject constructor(
                         phone = user.phone ?: "",
                         realName = user.realName ?: "",
                         role = user.role ?: "",
+                        mustChangePassword = user.mustChangePassword == true,
                         isLoading = false
                     )
                 },
@@ -62,8 +64,10 @@ class ProfileViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true)
             val s = _uiState.value
-            systemRepository.updateProfile(s.username, s.phone, s.realName).fold(
-                onSuccess = {
+            systemRepository.updateProfile(s.username.trim(), s.phone.trim(), s.realName.trim()).fold(
+                onSuccess = { data ->
+                    val updatedUsername = (data["username"] as? String) ?: s.username.trim()
+                    authRepository.updateCachedUsername(updatedUsername)
                     _uiState.value = _uiState.value.copy(isEditing = false, isLoading = false, success = "个人资料已更新")
                     loadProfile()
                 },
@@ -80,7 +84,13 @@ class ProfileViewModel @Inject constructor(
             _uiState.value = _uiState.value.copy(isLoading = true)
             systemRepository.changePassword(old, new, confirm).fold(
                 onSuccess = {
-                    _uiState.value = _uiState.value.copy(showChangePassword = false, isLoading = false, success = "密码已修改")
+                    authRepository.clearMustChangePassword()
+                    _uiState.value = _uiState.value.copy(
+                        showChangePassword = false,
+                        mustChangePassword = false,
+                        isLoading = false,
+                        success = "密码已修改"
+                    )
                 },
                 onFailure = { _uiState.value = _uiState.value.copy(isLoading = false, error = it.message) }
             )

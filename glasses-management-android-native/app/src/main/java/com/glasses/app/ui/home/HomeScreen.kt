@@ -240,7 +240,7 @@ fun HomeScreen(
                     icon = Icons.Default.Add,
                     gradientColors = listOf(Primary, SkyBlue),
                     onClick = {
-                        navController.navigate(Routes.CUSTOMER)
+                        navController.navigate("customer?add=true")
                     },
                     modifier = Modifier.weight(1f)
                 )

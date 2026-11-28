@@ -111,7 +111,7 @@ fun LoginScreen(
                 OutlinedTextField(
                     value = username,
                     onValueChange = { username = it; onClearError() },
-                    label = { Text("用户名", color = TextSecondary) },
+                    label = { Text("用户名 / 手机号", color = TextSecondary) },
                     leadingIcon = { Icon(Icons.Default.Person, contentDescription = null, tint = TextSecondary) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
